@@ -1,0 +1,49 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: lawjawab-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lawjawab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lawjawab_dev_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-lawjawab}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lawjawab} -d ${POSTGRES_DB:-lawjawab}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lawjawab-backend
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - ./data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  frontend:
+    image: node:20-alpine
+    container_name: lawjawab-frontend
+    working_dir: /app
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    command: sh -c "if [ -f package.json ]; then npm install && npm run dev; else npx http-server -p 3000; fi"
+
+volumes:
+  pgdata:
