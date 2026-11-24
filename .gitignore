@@ -13,3 +13,4 @@ data/raw/*
 data/uploads/*
 !data/uploads/.gitkeep
 backend/venv/
+/.vs
