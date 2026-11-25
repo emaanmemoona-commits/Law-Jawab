@@ -1,6 +1,7 @@
-﻿from app.services.citation_validator import INSUFFICIENT_MSG, validate_and_sanitize_response
+﻿from app.services.chunker import LegalChunk
+from app.services.citation_validator import INSUFFICIENT_MSG, validate_and_sanitize_response
 from app.services.rag import answer_legal_question
-from app.services.retrieval import RetrievalResult
+from app.services.retrieval import RetrievalResult, embed_texts
 
 
 def _sample_evidence() -> list[RetrievalResult]:
@@ -45,7 +46,21 @@ def test_validator_refuses_when_evidence_pack_is_empty():
     assert report.is_valid is True
 
 
-def test_end_to_end_rag_pipeline_with_mock_llm():
+def test_end_to_end_rag_pipeline_with_mock_llm(monkeypatch):
+    sample_chunk = LegalChunk(
+        chunk_id="CrPC-497",
+        source_type="statute",
+        citation="Section 497 CrPC",
+        authority="Code of Criminal Procedure, 1898",
+        jurisdiction="Pakistan",
+        status="verified",
+        source_url="https://pakistancode.gov.pk",
+        text="When any person accused of any non-bailable offence is arrested without warrant, he may be released on bail.",
+        token_estimate=25,
+    )
+    sample_vecs = embed_texts([sample_chunk.text])
+    monkeypatch.setattr("app.services.rag.load_local_index", lambda: ([sample_chunk], sample_vecs))
+
     def fake_ollama(_prompt: str) -> dict:
         return {
             "insufficient_authority": False,
