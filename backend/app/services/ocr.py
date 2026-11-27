@@ -62,7 +62,7 @@ def tesseract_available() -> bool:
             return False
         pytesseract.get_tesseract_version()
         return True
-    except Exception:  # any failure means "not usable"
+    except (ImportError, OSError, RuntimeError):  # any failure means "not usable"
         return False
 
 

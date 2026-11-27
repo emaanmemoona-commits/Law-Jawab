@@ -341,8 +341,8 @@ def _extract_pdf(data: bytes, use_ocr: bool) -> list[PageText]:
                         PageText(index, _clean(result.text), "ocr", result.confidence)
                     )
                     continue
-                except Exception as exc:  # one bad page must not kill the file
-                    logger.exception("OCR failed on page %d: %s", index, exc)
+                except Exception:  # one bad page must not kill the file
+                    logger.exception("OCR failed on page %d", index)
 
             pages.append(PageText(index, digital, "digital" if digital else "empty"))
     return pages

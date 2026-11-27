@@ -22,6 +22,7 @@ import logging
 import os
 import uuid
 from collections import Counter
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 
@@ -70,7 +71,7 @@ def _run_job(job_id: str, filename: str, data: bytes, content_type: str | None) 
 
 
 @router.post("/sources/upload", status_code=202)
-async def upload_source(background: BackgroundTasks, file: UploadFile = File(...)) -> dict:
+async def upload_source(background: BackgroundTasks, file: Annotated[UploadFile, File()]) -> dict:
     # Read at most limit+1 bytes so a huge upload cannot fill the memory.
     data = await file.read(MAX_FILE_BYTES + 1)
     filename = file.filename or "upload"
