@@ -41,11 +41,29 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 MAX_FILE_BYTES = int(os.getenv("MAX_UPLOAD_MB", "25")) * 1024 * 1024
-UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "data/uploads"))
+
+
+def _default_data_dir() -> Path:
+    """
+    Find the repo's data/ folder no matter which folder the server or a
+    script was started from (repo root, backend/, or inside Docker).
+    Order: DATA_DIR env var -> <repo>/data next to this code -> ./data
+    """
+    env = os.getenv("DATA_DIR")
+    if env:
+        return Path(env)
+    repo_data = Path(__file__).resolve().parents[3] / "data"
+    if repo_data.is_dir():
+        return repo_data
+    return Path("data")
+
+
+DATA_DIR = _default_data_dir()
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(DATA_DIR / "uploads")))
 # Per-file extraction results. NOTE: data/processed/ belongs to the corpus
 # file that Person C's build_embeddings.py reads, so we use data/extracted/.
-EXTRACTED_DIR = Path(os.getenv("EXTRACTED_DIR", "data/extracted"))
-REGISTRY_PATH = Path(os.getenv("INGESTION_REGISTRY", "data/ingestion_registry.json"))
+EXTRACTED_DIR = Path(os.getenv("EXTRACTED_DIR", str(DATA_DIR / "extracted")))
+REGISTRY_PATH = Path(os.getenv("INGESTION_REGISTRY", str(DATA_DIR / "ingestion_registry.json")))
 
 # A page with fewer real characters than this is treated as "scanned"
 # and sent to OCR.

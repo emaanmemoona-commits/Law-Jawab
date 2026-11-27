@@ -20,12 +20,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, Query
 
+from app.services.ingestion import DATA_DIR
 from app.services.trie import Trie, build_trie
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/search", tags=["search"])
 
-SEED_DIR = Path(os.getenv("SEED_DIR", "data/seed"))
+SEED_DIR = Path(os.getenv("SEED_DIR", str(DATA_DIR / "seed")))
 _trie: Trie | None = None
 _lock = threading.Lock()
 

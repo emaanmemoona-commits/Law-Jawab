@@ -4,6 +4,21 @@ The Legal Library is only as trustworthy as the data inside it. This part of
 Law-Jawab collects official Pakistani legal sources and turns them into clean,
 structured, traceable records.
 
+### Corpus built (Nov 27–28, 2026)
+
+| Source | Result |
+|---|---|
+| Constitution of Pakistan, 1973 (Ministry of Law & Justice, up to 27th Amendment) | 300 articles |
+| Pakistan Penal Code, 1860 | 622 sections |
+| Code of Criminal Procedure, 1898 | 502 sections |
+| Qanun-e-Shahadat Order, 1984 | 166 articles |
+| Contract Act, 1872 | 195 sections |
+| Muslim Family Laws Ordinance, 1961 | 13 sections |
+| Supreme Court judgments (scp.gov.pk) | 5: 3 bail, 1 khula, 1 FIR quashing |
+
+**Total: 1,798 provisions + 5 judgments**, every one linked to its official
+source in `data/sources.csv` and marked `unverified` until a teammate checks it.
+
 ### What it does
 
 | Piece | File | What it does |
@@ -43,6 +58,17 @@ pdfplumber, python-docx, pytesseract + Tesseract OCR, Pillow, FastAPI,
 python-multipart, SQLAlchemy, psycopg, pytest, reportlab (tests only).
 Python standard library: hashlib (SHA-256), heapq, bisect, re.
 An AI coding assistant (Claude) was used to help write and test this code.
+
+### Known gaps (honest list)
+
+- A few Constitution articles printed with unusual margin layouts (e.g. Art. 6, 58)
+  are not split out yet; their text is kept inside the neighbouring article.
+- Gaps in CrPC/PPC/Contract Act numbering are mostly genuine repeals/omissions
+  (e.g. CrPC 10–27 omitted in 2001; Contract Act 76–123 moved to the Sale of Goods Act).
+- The judgments are recent and unreported, so they are identified by case number
+  (e.g. "Criminal Petition No. 813 of 2026") rather than a law-report citation.
+- Admin ingestion routes lock to the Admin role automatically once
+  `app.core.dependencies.require_role` is merged; until then the server logs a warning.
 
 ### Phase 2 (not in this MVP)
 
