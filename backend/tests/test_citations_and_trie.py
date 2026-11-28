@@ -74,3 +74,13 @@ def test_trie_terms_limits_and_empty():
     bail = [s.ref_id for s in trie.search("bail")]
     assert "p1" in bail and "p2" in bail  # found via words in the headings
     assert all(not s.label.startswith("#") for s in trie.search("#"))
+
+
+def test_whole_word_beats_longer_word():
+    trie = build_trie(provisions=[
+        {"id": "c170", "law_short_name": "Contract Act", "number": "170", "heading": "Bailee's particular lien"},
+        {"id": "c148", "law_short_name": "Contract Act", "number": "148", "heading": "Bailment, bailor and bailee defined"},
+        {"id": "p497", "law_short_name": "CrPC", "number": "497",
+         "heading": "When bail may be taken in case of non-bailable offence"},
+    ])
+    assert trie.search("bail")[0].ref_id == "p497"  # "bail" itself, not "bailee"
