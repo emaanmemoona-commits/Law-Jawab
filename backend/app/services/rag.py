@@ -10,6 +10,7 @@ import httpx
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.schemas.contracts import AskResponse
 from app.services.chunker import LegalChunk, estimate_tokens
 from app.services.citation_validator import (
@@ -22,9 +23,9 @@ from app.services.retrieval import (
     hybrid_search_postgres,
 )
 
-OLLAMA_GENERATE_URL = "http://localhost:11434/api/generate"
-PRIMARY_MODEL = "qwen2.5:7b"
-FALLBACK_MODEL = "llama3.2:3b"
+OLLAMA_GENERATE_URL = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/generate"
+PRIMARY_MODEL = settings.OLLAMA_MODEL
+FALLBACK_MODEL = settings.OLLAMA_FALLBACK_MODEL
 DEFAULT_INDEX_PATH = Path(__file__).resolve().parents[3] / "data" / "embeddings_index.json"
 logger = logging.getLogger(__name__)
 
