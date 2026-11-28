@@ -1,7 +1,8 @@
-from typing import Annotated
+﻿from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
@@ -18,7 +19,7 @@ from app.schemas.contracts import (
 from app.services.audit import record_audit_event
 from app.services.case_analysis import analyze_case
 from app.services.rag import answer_legal_question, load_local_index
-from app.services.retrieval import hybrid_search_memory
+from app.services.retrieval import hybrid_search_memory, hybrid_search_postgres
 
 router = APIRouter()
 
@@ -99,17 +100,51 @@ def search_endpoint(
     from_date: str | None = Query(None, alias="from"),
     to_date: str | None = Query(None, alias="to"),
     verified_only: bool = False,
-    page: int = 1,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
+    db: Session = Depends(get_db),
 ):
-    _ = (court, from_date, to_date)
-    chunks, vectors = load_local_index()
-    if chunks:
-        hits = hybrid_search_memory(chunks, vectors, q, top_k=10, verified_only=verified_only)
-        if source_type:
-            hits = [h for h in hits if h.source_type == source_type]
-        refs = [h.to_citation_ref() for h in hits]
-        return {"query": q, "page": page, "total": len(refs), "results": refs}
-    return {"query": q, "page": page, "total": 1, "results": [SAMPLE_CITATION]}
+    hits = []
+    try:
+        hits = hybrid_search_postgres(db, q, top_k=50, verified_only=verified_only)
+    except SQLAlchemyError:
+        hits = []
+
+    if not hits:
+        chunks, vectors = load_local_index()
+        if chunks:
+            hits = hybrid_search_memory(chunks, vectors, q, top_k=50, verified_only=verified_only)
+
+    if not hits:
+        return {"query": q, "page": page, "page_size": page_size, "total": 1, "results": [SAMPLE_CITATION]}
+
+    if source_type:
+        hits = [h for h in hits if h.source_type == source_type]
+    if court:
+        court_q = court.strip().lower()
+        hits = [h for h in hits if court_q in h.authority.lower() or court_q in h.citation.lower()]
+    if from_date:
+        year_from = from_date[:4]
+        hits = [
+            h
+            for h in hits
+            if any(tok >= year_from for tok in h.citation.split() if tok.isdigit() and len(tok) == 4)
+            or year_from in h.authority
+        ]
+    if to_date:
+        year_to = to_date[:4]
+        hits = [
+            h
+            for h in hits
+            if any(tok <= year_to for tok in h.citation.split() if tok.isdigit() and len(tok) == 4)
+            or year_to in h.authority
+        ]
+
+    total = len(hits)
+    start = (page - 1) * page_size
+    paged_hits = hits[start : start + page_size]
+    refs = [h.to_citation_ref() for h in paged_hits]
+    return {"query": q, "page": page, "page_size": page_size, "total": total, "results": refs}
 
 
 @router.post("/assistant/ask", response_model=AskResponse, tags=["Assistant"])
@@ -166,6 +201,8 @@ def upload_document_stub():
 @router.get("/documents/{document_id}", tags=["Documents"])
 def get_document_stub(document_id: int):
     return {"document_id": document_id, "filename": "fir_copy.pdf", "status": "completed", "extracted_citations": ["Section 497 CrPC"]}
+
+
 @router.patch(
     "/admin/documents/{document_id}/status",
     tags=["Admin"],
