@@ -25,13 +25,23 @@ def _normalize_ws(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+def _resolve_chunk_id(raw_cid: str, evidence_map: dict[str, RetrievalResult]) -> str | None:
+    """Resolve exact chunk_id or parent provision ID (e.g., CrPC-497 -> CrPC-497-p1) in evidence."""
+    if raw_cid in evidence_map:
+        return raw_cid
+    prefix = f"{raw_cid}-p"
+    for ev_id in evidence_map:
+        if ev_id.startswith(prefix):
+            return ev_id
+    return None
+
+
 def validate_and_sanitize_response(
     raw_payload: dict,
     evidence: list[RetrievalResult],
 ) -> tuple[AskResponse, ValidationReport]:
     """Verify every cited chunk_id and verbatim quote strictly exists in retrieved evidence."""
     evidence_map: dict[str, RetrievalResult] = {item.chunk_id: item for item in evidence}
-    valid_ids = set(evidence_map.keys())
     report = ValidationReport(is_valid=True)
 
     if not evidence_map or raw_payload.get("insufficient_authority") is True:
@@ -52,16 +62,17 @@ def validate_and_sanitize_response(
         verified_refs: list[CitationRef] = []
         seen: set[str] = set()
         for entry in raw_list or []:
-            cid = str(entry.get("chunk_id", "")).strip() if isinstance(entry, dict) else ""
-            if not cid:
+            raw_cid = str(entry.get("chunk_id", "")).strip() if isinstance(entry, dict) else ""
+            if not raw_cid:
                 continue
-            if cid not in valid_ids:
+            resolved = _resolve_chunk_id(raw_cid, evidence_map)
+            if resolved is None:
                 report.is_valid = False
-                report.invalid_chunk_ids.append(cid)
+                report.invalid_chunk_ids.append(raw_cid)
                 continue
-            if cid not in seen:
-                seen.add(cid)
-                verified_refs.append(evidence_map[cid].to_citation_ref())
+            if resolved not in seen:
+                seen.add(resolved)
+                verified_refs.append(evidence_map[resolved].to_citation_ref())
         return verified_refs
 
     applicable = _filter_refs(raw_payload.get("applicable_provisions"))
@@ -71,17 +82,19 @@ def validate_and_sanitize_response(
     summary = str(raw_payload.get("summary", "")).strip()
     reasoning = str(raw_payload.get("reasoning", "")).strip()
 
-    # Check inline [chunk_id] tags in prose
     for field_text in (summary, reasoning):
         for match in _INLINE_TAG_RE.findall(field_text):
-            if match not in valid_ids:
+            resolved = _resolve_chunk_id(match, evidence_map)
+            if resolved is None:
                 report.is_valid = False
                 if match not in report.invalid_chunk_ids:
                     report.invalid_chunk_ids.append(match)
                 summary = summary.replace(f"[{match}]", "[UNVERIFIED-REMOVED]")
                 reasoning = reasoning.replace(f"[{match}]", "[UNVERIFIED-REMOVED]")
+            elif resolved != match:
+                summary = summary.replace(f"[{match}]", f"[{resolved}]")
+                reasoning = reasoning.replace(f"[{match}]", f"[{resolved}]")
 
-    # Check long quoted strings against normalized source text
     corpus_blob = " ".join(_normalize_ws(ev.text) for ev in evidence)
     for field_text in (summary, reasoning):
         for quote in _QUOTE_RE.findall(field_text):
@@ -89,7 +102,6 @@ def validate_and_sanitize_response(
                 report.is_valid = False
                 report.unverified_quotes.append(quote)
 
-    # Combine all grounded sources (default to retrieved evidence if model omitted structured lists)
     combined_sources: list[CitationRef] = []
     seen_src: set[str] = set()
     for ref in [*applicable, *supporting, *contrary]:
@@ -99,7 +111,8 @@ def validate_and_sanitize_response(
 
     if not combined_sources and evidence:
         for ev in evidence:
-            if ev.chunk_id in summary or ev.chunk_id in reasoning:
+            base_id = ev.chunk_id.split("-p")
+            if ev.chunk_id in summary or ev.chunk_id in reasoning or base_id in summary or base_id in reasoning:
                 combined_sources.append(ev.to_citation_ref())
 
     if not combined_sources:
