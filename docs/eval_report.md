@@ -3,9 +3,9 @@
 - **Mode:** `live-ollama`
 - **Total Benchmark Cases:** 15
 - **Retrieval Hit@5 Accuracy:** 9/12 (75.0%)
-- **Citation Integrity & Anti-Hallucination Rate:** 0/2 (0.0%)
+- **Citation Integrity & Anti-Hallucination Rate:** 1/2 (50.0%)
 - **Unanswerable Query Refusal Accuracy:** 3/3 (100.0%)
-- **Average Pipeline Latency:** 11404.93 ms
+- **Average Pipeline Latency:** 7436.24 ms
 
 ## Case-by-Case Results
 - `RET-01` (retrieval): **PASS** | Expected `['CrPC-497']` | Top-5 `['CrPC-497-p2', 'Constitution-280-p1', 'CrPC-86', 'Constitution-1A-p1', 'CrPC-497-p5']`
