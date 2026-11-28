@@ -13,9 +13,6 @@ def test_stub_laws_endpoint():
     assert data[0]["status"] == "verified"
 
 
-def test_stub_assistant_ask():
+def test_assistant_ask_requires_authentication():
     response = client.post("/api/assistant/ask", json={"question": "What are the rules for bail under 497 CrPC?"})
-    assert response.status_code == 200
-    body = response.json()
-    assert "summary" in body
-    assert "applicable_provisions" in body
+    assert response.status_code == 401

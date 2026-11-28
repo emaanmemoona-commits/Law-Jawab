@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: law-jawab-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: /bin/sh -c 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}'
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: law-jawab-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENVIRONMENT
+        value: production
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: CORS_ORIGINS
+        value: http://localhost:3000
+      - key: OLLAMA_BASE_URL
+        value: http://localhost:11434
+      - key: OLLAMA_MODEL
+        value: qwen2.5:7b
+      - key: OLLAMA_FALLBACK_MODEL
+        value: llama3.2:3b
+
+databases:
+  - name: law-jawab-db
+    plan: free
+    databaseName: lawjawab
+    user: lawjawab
+    postgresMajorVersion: "16"

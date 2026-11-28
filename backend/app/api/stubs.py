@@ -1,11 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_role
+from app.auth.dependencies import get_current_user, require_role
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import get_db
+from app.models.legal_corpus import Workspace, WorkspaceItem
 from app.models.user import User
 from app.schemas.contracts import (
     AskRequest,
@@ -14,13 +17,22 @@ from app.schemas.contracts import (
     JudgmentOut,
     LawOut,
     ProvisionOut,
+    WorkspaceCreate,
+    WorkspaceOut,
 )
 from app.services.audit import record_audit_event
 from app.services.case_analysis import analyze_case
-from app.services.rag import answer_legal_question, load_local_index
+from app.services.rag import (
+    MODEL_TIMEOUT_SECONDS,
+    AssistantTimeoutError,
+    AssistantUnavailableError,
+    answer_legal_question,
+    load_local_index,
+)
 from app.services.retrieval import hybrid_search_memory
 
 router = APIRouter()
+assistant_rate_limiter = SlidingWindowRateLimiter(limit=10, window_seconds=60)
 
 SAMPLE_CITATION = CitationRef(
     chunk_id="prov_497",
@@ -139,8 +151,113 @@ def search_endpoint(
 
 
 @router.post("/assistant/ask", response_model=AskResponse, tags=["Assistant"])
-def ask_assistant_endpoint(payload: AskRequest):
-    response, _report = answer_legal_question(payload.question)
+def ask_assistant_endpoint(
+    payload: AskRequest,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    resource_id = str(payload.workspace_id) if payload.workspace_id is not None else None
+    retry_after = assistant_rate_limiter.retry_after(current_user.id)
+    if retry_after is not None:
+        record_audit_event(
+            db,
+            action="assistant.ask.rate_limited",
+            resource_type="assistant_request",
+            resource_id=resource_id,
+            actor_user_id=current_user.id,
+            request=request,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Assistant request rate limit exceeded.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    if payload.workspace_id is not None:
+        workspace_id = db.scalar(
+            select(Workspace.id).where(
+                Workspace.id == payload.workspace_id,
+                Workspace.owner_id == current_user.id,
+            )
+        )
+        if workspace_id is None:
+            record_audit_event(
+                db,
+                action="assistant.ask.workspace_denied",
+                resource_type="assistant_request",
+                resource_id=resource_id,
+                actor_user_id=current_user.id,
+                request=request,
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Workspace not found.",
+            )
+
+    try:
+        response, report = answer_legal_question(
+            payload.question,
+            db=db,
+            model_timeout=MODEL_TIMEOUT_SECONDS,
+        )
+    except AssistantTimeoutError as exc:
+        record_audit_event(
+            db,
+            action="assistant.ask.timed_out",
+            resource_type="assistant_request",
+            resource_id=resource_id,
+            actor_user_id=current_user.id,
+            request=request,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Assistant request timed out. Please try again.",
+        ) from exc
+    except AssistantUnavailableError as exc:
+        record_audit_event(
+            db,
+            action="assistant.ask.failed",
+            resource_type="assistant_request",
+            resource_id=resource_id,
+            actor_user_id=current_user.id,
+            request=request,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Assistant is temporarily unavailable.",
+        ) from exc
+
+    if payload.workspace_id is not None:
+        db.add(
+            WorkspaceItem(
+                workspace_id=payload.workspace_id,
+                item_type="assistant_conversation",
+                content={
+                    "question": payload.question,
+                    "answer": response.model_dump(mode="json"),
+                    "validation": {
+                        "is_valid": report.is_valid,
+                        "invalid_chunk_ids": report.invalid_chunk_ids,
+                        "unverified_quotes": report.unverified_quotes,
+                        "notes": report.notes,
+                    },
+                },
+            )
+        )
+    record_audit_event(
+        db,
+        action="assistant.ask.succeeded",
+        resource_type="assistant_request",
+        resource_id=resource_id,
+        actor_user_id=current_user.id,
+        request=request,
+    )
+    db.commit()
     return response
 
 
@@ -164,14 +281,35 @@ def analyze_case_endpoint(payload: CaseAnalyzeRequest | None = None):
     }
 
 
-@router.post("/workspaces", tags=["Workspaces"])
-def create_workspace_stub():
-    return {"id": 1, "title": "Bail Petition - FIR 42/2026", "owner_id": 1}
+@router.post(
+    "/workspaces",
+    response_model=WorkspaceOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Workspaces"],
+)
+def create_workspace(
+    payload: WorkspaceCreate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    workspace = Workspace(owner_id=current_user.id, title=payload.title)
+    db.add(workspace)
+    db.commit()
+    db.refresh(workspace)
+    return workspace
 
 
-@router.get("/workspaces", tags=["Workspaces"])
-def list_workspaces_stub():
-    return [{"id": 1, "title": "Bail Petition - FIR 42/2026", "owner_id": 1}]
+@router.get("/workspaces", response_model=list[WorkspaceOut], tags=["Workspaces"])
+def list_workspaces(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    statement = (
+        select(Workspace)
+        .where(Workspace.owner_id == current_user.id)
+        .order_by(Workspace.created_at.desc(), Workspace.id.desc())
+    )
+    return db.scalars(statement).all()
 
 
 @router.post("/workspaces/{workspace_id}/items", tags=["Workspaces"])
