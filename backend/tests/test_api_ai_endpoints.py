@@ -42,12 +42,12 @@ def test_api_search_assistant_and_case_analysis_endpoints(monkeypatch):
 
     s_resp = client.get("/api/search", params={"q": "Section 497 bail non-bailable"})
     assert s_resp.status_code == 200
-    assert s_resp.json()["results"]["chunk_id"] == "CrPC-497"
+    assert next(iter(s_resp.json()["results"]))["chunk_id"] == "CrPC-497"
 
     a_resp = client.post("/api/assistant/ask", json={"question": "Can an accused get bail in a non-bailable offence?"})
     assert a_resp.status_code == 200
-    assert a_resp.json()["sources"]["chunk_id"] == "CrPC-497"
+    assert next(iter(a_resp.json()["sources"]))["chunk_id"] == "CrPC-497"
 
     c_resp = client.post("/api/cases/analyze", json={"case_text": "Accused arrested without warrant for theft seeks bail."})
     assert c_resp.status_code == 200
-    assert c_resp.json()["sources"]["chunk_id"] == "CrPC-497"
+    assert next(iter(c_resp.json()["sources"]))["chunk_id"] == "CrPC-497"
