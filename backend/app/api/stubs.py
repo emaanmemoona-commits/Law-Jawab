@@ -93,23 +93,49 @@ def get_judgment_stub(judgment_id: int):
 
 @router.get("/search", tags=["Search"])
 def search_endpoint(
+    db: Annotated[Session, Depends(get_db)],
     q: str = Query(..., description="Search query"),
     source_type: str | None = Query(None, alias="type"),
     court: str | None = None,
     from_date: str | None = Query(None, alias="from"),
     to_date: str | None = Query(None, alias="to"),
     verified_only: bool = False,
-    page: int = 1,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
 ):
-    _ = (court, from_date, to_date)
-    chunks, vectors = load_local_index()
-    if chunks:
-        hits = hybrid_search_memory(chunks, vectors, q, top_k=10, verified_only=verified_only)
-        if source_type:
-            hits = [h for h in hits if h.source_type == source_type]
-        refs = [h.to_citation_ref() for h in hits]
-        return {"query": q, "page": page, "total": len(refs), "results": refs}
-    return {"query": q, "page": page, "total": 1, "results": [SAMPLE_CITATION]}
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from app.services.retrieval import hybrid_search_postgres
+
+    try:
+        hits = hybrid_search_postgres(db, q, top_k=50, verified_only=verified_only)
+    except SQLAlchemyError:
+        hits = []
+
+    if not hits:
+        chunks, vectors = load_local_index()
+        if chunks:
+            hits = hybrid_search_memory(chunks, vectors, q, top_k=50, verified_only=verified_only)
+
+    if not hits:
+        return {"query": q, "page": page, "page_size": page_size, "total": 1, "results": [SAMPLE_CITATION]}
+
+    if source_type:
+        hits = [h for h in hits if h.source_type == source_type]
+    if court:
+        court_q = court.strip().lower()
+        hits = [h for h in hits if court_q in h.authority.lower() or court_q in h.citation.lower()]
+    if from_date:
+        year_from = from_date[:4]
+        hits = [h for h in hits if any(tok >= year_from for tok in h.citation.split() if tok.isdigit() and len(tok) == 4) or year_from in h.authority]
+    if to_date:
+        year_to = to_date[:4]
+        hits = [h for h in hits if any(tok <= year_to for tok in h.citation.split() if tok.isdigit() and len(tok) == 4) or year_to in h.authority]
+
+    total = len(hits)
+    start = (page - 1) * page_size
+    refs = [h.to_citation_ref() for h in hits[start : start + page_size]]
+    return {"query": q, "page": page, "page_size": page_size, "total": total, "results": refs}
 
 
 @router.post("/assistant/ask", response_model=AskResponse, tags=["Assistant"])
