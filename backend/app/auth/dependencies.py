@@ -10,7 +10,6 @@ from app.models.user import User
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
-
 def get_current_user(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,

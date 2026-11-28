@@ -21,8 +21,15 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: lawjawab-backend
-    env_file:
-      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-lawjawab}:${POSTGRES_PASSWORD:-lawjawab_dev_pass}@db:5432/${POSTGRES_DB:-lawjawab}
+      SECRET_KEY: ${SECRET_KEY:-}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/data/uploads}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-20}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
     ports:
       - "8000:8000"
     volumes:
@@ -31,7 +38,24 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lawjawab-migrate
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-lawjawab}:${POSTGRES_PASSWORD:-lawjawab_dev_pass}@db:5432/${POSTGRES_DB:-lawjawab}
+      SECRET_KEY: ${SECRET_KEY:-}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: alembic upgrade head
+    restart: "no"
 
   frontend:
     image: node:20-alpine
