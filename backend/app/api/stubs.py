@@ -1,6 +1,12 @@
-﻿from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.auth.dependencies import require_role
+from app.db.session import get_db
+from app.models.user import User
 from app.schemas.contracts import (
     AskRequest,
     AskResponse,
@@ -8,9 +14,8 @@ from app.schemas.contracts import (
     JudgmentOut,
     LawOut,
     ProvisionOut,
-    TokenResponse,
-    UserOut,
 )
+from app.services.audit import record_audit_event
 from app.services.case_analysis import analyze_case
 from app.services.rag import answer_legal_question, load_local_index
 from app.services.retrieval import hybrid_search_memory
@@ -30,21 +35,6 @@ SAMPLE_CITATION = CitationRef(
 class CaseAnalyzeRequest(BaseModel):
     case_text: str = "Police arrested accused without warrant in a non-bailable theft case and seeks post-arrest bail."
     verified_only: bool = False
-
-
-@router.post("/auth/register", response_model=UserOut, tags=["Auth"])
-def register_stub():
-    return UserOut(id=1, email="lawyer@lawjawab.pk", full_name="Ayesha Khan", role="Lawyer/Researcher")
-
-
-@router.post("/auth/login", response_model=TokenResponse, tags=["Auth"])
-def login_stub():
-    return TokenResponse(access_token="stub-jwt-token-day1", role="Lawyer/Researcher")
-
-
-@router.get("/auth/me", response_model=UserOut, tags=["Auth"])
-def me_stub():
-    return UserOut(id=1, email="lawyer@lawjawab.pk", full_name="Ayesha Khan", role="Lawyer/Researcher")
 
 
 @router.get("/laws", response_model=list[LawOut], tags=["Library"])
@@ -176,3 +166,23 @@ def upload_document_stub():
 @router.get("/documents/{document_id}", tags=["Documents"])
 def get_document_stub(document_id: int):
     return {"document_id": document_id, "filename": "fir_copy.pdf", "status": "completed", "extracted_citations": ["Section 497 CrPC"]}
+@router.patch(
+    "/admin/documents/{document_id}/status",
+    tags=["Admin"],
+)
+def admin_update_status_stub(
+    document_id: int,
+    request: Request,
+    current_user: Annotated[User, Depends(require_role("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    record_audit_event(
+        db,
+        action="admin.document_status.requested",
+        resource_type="document",
+        resource_id=str(document_id),
+        actor_user_id=current_user.id,
+        request=request,
+    )
+    db.commit()
+    return {"document_id": document_id, "status": "verified"}
