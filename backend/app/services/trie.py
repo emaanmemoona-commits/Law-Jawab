@@ -98,12 +98,17 @@ class Trie:
             if node is None:
                 return []
         candidates = self._collect(node)
-        # Heap picks the best `limit` by weight, then shorter labels first.
-        best = heapq.nsmallest(
-            limit,
-            candidates,
-            key=lambda i: (-self._suggestions[i].weight, len(self._suggestions[i].label), self._suggestions[i].label),
-        )
+        # Whole-word matches first: "bail" should rank "Section 497 CrPC -
+        # When bail may be taken" above "Bailee's particular lien".
+        whole_word = re.compile(rf"(?:^| ){re.escape(key)}(?: |$)")
+
+        def rank(i: int) -> tuple:
+            sug = self._suggestions[i]
+            exact = 0 if whole_word.search(normalize(sug.label)) else 1
+            return (exact, -sug.weight, len(sug.label), sug.label)
+
+        # A heap (priority queue) picks the best `limit` without sorting everything.
+        best = heapq.nsmallest(limit, candidates, key=rank)
         return [self._suggestions[i] for i in best]
 
 
