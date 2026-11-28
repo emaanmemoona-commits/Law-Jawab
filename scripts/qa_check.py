@@ -13,17 +13,21 @@ Answers go to data/verified.csv. Then run scripts/parse_corpus.py so the
 statuses reach provisions.json, corpus.json and the autocomplete.
 
 Usage (from the repo root):
-    python scripts/qa_check.py
+    python scripts/qa_check.py                      # one question at a time
+    python scripts/qa_check.py --list               # table of what is left, with PDF page links
+    python scripts/qa_check.py --answers "ppc-378=y, ppc-379=n:wrong heading, qso-117=s" --name Waqas
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
 
 import _paths  # noqa: F401
 from _paths import RAW_DIR, SEED_DIR
+
 from app.services.verification import load_statuses, record_check
 
 # The 20 provisions the demo relies on most (bail, FIR, core offences,
@@ -52,7 +56,87 @@ def find_page(provision: dict, pages: list[dict]) -> int | None:
     return None
 
 
+def load_library():
+    try:
+        provisions = {p["id"]: p for p in json.loads((SEED_DIR / "provisions.json").read_text(encoding="utf-8"))}
+        laws = {law["id"]: law for law in json.loads((SEED_DIR / "laws.json").read_text(encoding="utf-8"))}
+        docs = {d["id"]: d for d in json.loads((SEED_DIR / "documents.json").read_text(encoding="utf-8"))}
+    except FileNotFoundError as exc:
+        sys.exit(f"Missing {exc.filename}. Run scripts/parse_corpus.py first.")
+    return provisions, laws, docs
+
+
+def pdf_link(provisions, laws, docs, item_id: str) -> tuple[str, int | None]:
+    """file:///...pdf#page=N opens the PDF at that page (Ctrl+click in the terminal)."""
+    prov = provisions[item_id]
+    doc = docs.get(laws.get(prov["law_id"], {}).get("document_id", ""), {})
+    page = find_page(prov, doc.get("pages", []))
+    path = (RAW_DIR / doc.get("original_filename", "?")).resolve().as_uri()
+    return path + (f"#page={page}" if page else ""), page
+
+
+def list_remaining() -> int:
+    provisions, laws, docs = load_library()
+    done = load_statuses()
+    left = [i for i in KEY_PROVISIONS if i not in done]
+    if not left:
+        print("All 20 key provisions are checked.")
+        return 0
+    print(f"{len(left)} left to check. Ctrl+click a link to open the PDF at that page.\n")
+    print(f"{'ID':18} {'SECTION':26} {'PAGE':>5}  HEADING")
+    print("-" * 100)
+    for item_id in left:
+        if item_id not in provisions:
+            print(f"{item_id:18} {'(not found by parser)':26}")
+            continue
+        prov = provisions[item_id]
+        link, page = pdf_link(provisions, laws, docs, item_id)
+        print(f"{item_id:18} {prov['label']:26} {page or '?':>5}  {prov['heading'][:45]}")
+        print(f"{'':18} {link}")
+    print("\nThen record all answers in one line, for example:")
+    print('  python scripts/qa_check.py --name Waqas --answers "' + ", ".join(f"{i}=y" for i in left[:3]) + ', ..."')
+    print("  y = matches, n = wrong (add  :reason), s = skip")
+    return 0
+
+
+def record_answers(answers: str, name: str) -> int:
+    provisions, _, _ = load_library()
+    counts = {"verified": 0, "needs_review": 0, "skipped": 0}
+    for part in [a.strip() for a in answers.split(",") if a.strip()]:
+        if "=" not in part:
+            print(f"  ? '{part}' - use id=y / id=n:reason / id=s")
+            continue
+        item_id, answer = (x.strip() for x in part.split("=", 1))
+        choice, _, reason = answer.partition(":")
+        choice = choice.strip().lower()
+        if item_id not in provisions and choice != "n":
+            print(f"  ? {item_id}: not in the parsed data (check the id)")
+            continue
+        if choice == "y":
+            record_check(item_id, "verified", name, "checked via table mode")
+            counts["verified"] += 1
+        elif choice == "n":
+            record_check(item_id, "needs_review", name, reason.strip() or "does not match")
+            counts["needs_review"] += 1
+        else:
+            counts["skipped"] += 1
+        print(f"  {item_id}: {choice}")
+    print(f"Saved: {counts['verified']} verified, {counts['needs_review']} need review, {counts['skipped']} skipped.")
+    print("Next: python scripts/parse_corpus.py")
+    return 0
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Check key provisions against the official PDFs")
+    parser.add_argument("--list", action="store_true", help="show what is left as a table with PDF links")
+    parser.add_argument("--answers", help='e.g. "ppc-378=y, ppc-379=n:wrong heading, qso-117=s"')
+    parser.add_argument("--name", default="Person B", help="who checked (saved with each answer)")
+    args = parser.parse_args()
+    if args.list:
+        return list_remaining()
+    if args.answers:
+        return record_answers(args.answers, args.name)
+
     try:
         provisions = {p["id"]: p for p in json.loads((SEED_DIR / "provisions.json").read_text(encoding="utf-8"))}
         laws = {law["id"]: law for law in json.loads((SEED_DIR / "laws.json").read_text(encoding="utf-8"))}

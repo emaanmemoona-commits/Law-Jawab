@@ -2423,10 +2423,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 154 CrPC",
     "id": "crpc-154",
-    "law_id": "crpc"
+    "law_id": "crpc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "CrPC",
@@ -6445,10 +6447,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 2,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 496 CrPC",
     "id": "crpc-496",
-    "law_id": "crpc"
+    "law_id": "crpc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "CrPC",
@@ -6462,10 +6466,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 4,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 497 CrPC",
     "id": "crpc-497",
-    "law_id": "crpc"
+    "law_id": "crpc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "CrPC",
@@ -6477,10 +6483,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 498 CrPC",
     "id": "crpc-498",
-    "law_id": "crpc"
+    "law_id": "crpc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "CrPC",
@@ -7632,10 +7640,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 4,
-    "status": "unverified",
+    "status": "needs_review",
     "label": "Section 561A CrPC",
     "id": "crpc-561a",
-    "law_id": "crpc"
+    "law_id": "crpc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "CrPC",
@@ -12709,10 +12719,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 302 PPC",
     "id": "ppc-302",
-    "law_id": "ppc"
+    "law_id": "ppc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "PPC",
@@ -14681,10 +14693,12 @@
     ],
     "has_illustrations": true,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 378 PPC",
     "id": "ppc-378",
-    "law_id": "ppc"
+    "law_id": "ppc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "PPC",
@@ -14696,10 +14710,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 379 PPC",
     "id": "ppc-379",
-    "law_id": "ppc"
+    "law_id": "ppc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "PPC",
@@ -15166,10 +15182,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 406 PPC",
     "id": "ppc-406",
-    "law_id": "ppc"
+    "law_id": "ppc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "PPC",
@@ -15380,10 +15398,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 420 PPC",
     "id": "ppc-420",
-    "law_id": "ppc"
+    "law_id": "ppc",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "PPC",
@@ -17368,10 +17388,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Article 9 Constitution",
     "id": "constitution-9",
-    "law_id": "constitution"
+    "law_id": "constitution",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "Constitution",
@@ -17404,10 +17426,12 @@
     ],
     "has_illustrations": false,
     "subsection_count": 9,
-    "status": "unverified",
+    "status": "verified",
     "label": "Article 10 Constitution",
     "id": "constitution-10",
-    "law_id": "constitution"
+    "law_id": "constitution",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "Constitution",
@@ -17419,10 +17443,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Article 10A Constitution",
     "id": "constitution-10a",
-    "law_id": "constitution"
+    "law_id": "constitution",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "Constitution",
@@ -17663,10 +17689,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 2,
-    "status": "unverified",
+    "status": "verified",
     "label": "Article 25 Constitution",
     "id": "constitution-25",
-    "law_id": "constitution"
+    "law_id": "constitution",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "Constitution",
@@ -20176,10 +20204,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Article 184 Constitution",
     "id": "constitution-184",
-    "law_id": "constitution"
+    "law_id": "constitution",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "Constitution",
@@ -20390,10 +20420,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 5,
-    "status": "unverified",
+    "status": "verified",
     "label": "Article 199 Constitution",
     "id": "constitution-199",
-    "law_id": "constitution"
+    "law_id": "constitution",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "Constitution",
@@ -23729,10 +23761,12 @@
     "explanations": [],
     "has_illustrations": true,
     "subsection_count": 2,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 117 QSO",
     "id": "qso-117",
-    "law_id": "qso"
+    "law_id": "qso",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "QSO",
@@ -23909,10 +23943,12 @@
     "explanations": [],
     "has_illustrations": true,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 129 QSO",
     "id": "qso-129",
-    "law_id": "qso"
+    "law_id": "qso",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "QSO",
@@ -24620,10 +24656,12 @@
     "explanations": [],
     "has_illustrations": false,
     "subsection_count": 0,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 10 Contract Act",
     "id": "contract-act-10",
-    "law_id": "contract-act"
+    "law_id": "contract-act",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "Contract Act",
@@ -27534,10 +27572,12 @@
     ],
     "has_illustrations": false,
     "subsection_count": 6,
-    "status": "unverified",
+    "status": "verified",
     "label": "Section 7 MFLO",
     "id": "mflo-7",
-    "law_id": "mflo"
+    "law_id": "mflo",
+    "checked_by": "Aiman Kareem",
+    "checked_on": "2026-11-28"
   },
   {
     "law_short_name": "MFLO",
