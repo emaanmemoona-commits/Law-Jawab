@@ -18,10 +18,8 @@ EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 EMBEDDING_DIM = 384
 RRF_K = 60
 _EMBEDDER: Any = None
-_PROVISION_TOKEN_RE = re.compile(
-    r"\b(?:section|sec|article|art|pld|scmr)?\s*([0-9]{1,4}[A-Za-z]?)\b",
-    re.IGNORECASE,
-)
+_PROVISION_TOKEN_RE = re.compile(r"\b(?:section|sec|article|art|pld|scmr)?\s*([0-9]{1,4}[A-Za-z]?)\b", re.IGNORECASE)
+
 
 @dataclass
 class RetrievalResult:
@@ -39,7 +37,15 @@ class RetrievalResult:
 
     def to_citation_ref(self, max_chars: int = 320) -> CitationRef:
         excerpt = self.text[:max_chars].strip() + ("..." if len(self.text) > max_chars else "")
-        return CitationRef(chunk_id=self.chunk_id, citation=self.citation, authority=self.authority, status=self.status, source_url=self.source_url, excerpt=excerpt)
+        return CitationRef(
+            chunk_id=self.chunk_id,
+            citation=self.citation,
+            authority=self.authority,
+            status=self.status,
+            source_url=self.source_url,
+            excerpt=excerpt,
+        )
+
 
 def _hash_embedding(text_in: str, dim: int = EMBEDDING_DIM) -> list[float]:
     vec = [0.0] * dim
@@ -49,6 +55,7 @@ def _hash_embedding(text_in: str, dim: int = EMBEDDING_DIM) -> list[float]:
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
     return [v / norm for v in vec]
 
+
 def embed_texts(texts: list[str], *, allow_fallback: bool = True) -> list[list[float]]:
     global _EMBEDDER
     if not texts:
@@ -56,6 +63,7 @@ def embed_texts(texts: list[str], *, allow_fallback: bool = True) -> list[list[f
     try:
         if _EMBEDDER is None:
             from sentence_transformers import SentenceTransformer
+
             _EMBEDDER = SentenceTransformer(EMBEDDING_MODEL_NAME)
         return [r.tolist() for r in _EMBEDDER.encode(texts, normalize_embeddings=True)]
     except ImportError:
@@ -63,26 +71,20 @@ def embed_texts(texts: list[str], *, allow_fallback: bool = True) -> list[list[f
             raise
         return [_hash_embedding(t) for t in texts]
 
+
 def _status_mult(status: VerificationStatus) -> float:
     return {"verified": 1.25, "needs_review": 0.9, "superseded": 0.0}.get(status, 1.0)
 
 
 def _identifier_boost(query: str, chunk_id: str, citation: str) -> float:
     """Boost chunks whose section/article/citation number explicitly matches the query."""
-    query_numbers = {
-        match.upper()
-        for match in _PROVISION_TOKEN_RE.findall(query)
-        if len(match) >= 2
-    }
-    if not query_numbers:
+    q_nums = {m.upper() for m in _PROVISION_TOKEN_RE.findall(query) if len(m) >= 2}
+    if not q_nums:
         return 1.0
-
-    chunk_id_upper = chunk_id.upper()
-    citation_upper = citation.upper()
-    for number in query_numbers:
-        if re.search(rf"(?:^|\-){re.escape(number)}(?:$|\-)", chunk_id_upper):
-            return 1.85
-        if f" {number}" in citation_upper:
+    cid_upper = chunk_id.upper()
+    cit_upper = citation.upper()
+    for num in q_nums:
+        if re.search(rf"(?:^|\-){re.escape(num)}(?:$|\-)", cid_upper) or f" {num}" in cit_upper:
             return 1.85
     return 1.0
 
@@ -126,7 +128,14 @@ def reciprocal_rank_fusion(
     fused.sort(key=lambda r: r.hybrid_score, reverse=True)
     return fused[:top_k]
 
-def hybrid_search_postgres(db: Session, query: str, *, top_k: int = 5, verified_only: bool = False) -> list[RetrievalResult]:
+
+def hybrid_search_postgres(
+    db: Session,
+    query: str,
+    *,
+    top_k: int = 5,
+    verified_only: bool = False,
+) -> list[RetrievalResult]:
     q = query.strip()
     if not q:
         return []
@@ -136,35 +145,34 @@ def hybrid_search_postgres(db: Session, query: str, *, top_k: int = 5, verified_
     vec_rows = (
         db.execute(
             text(
-                f"SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, text "
+                f"SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, body "
                 f"FROM legal_chunks WHERE embedding IS NOT NULL {status_sql} "
-                "ORDER BY embedding <=> CAST(:qv AS vector) LIMIT 25;"
+                f"ORDER BY embedding <=> CAST(:qv AS vector) LIMIT 25;"
             ),
             {"qv": q_vec},
         )
         .mappings()
         .all()
     )
-    cands = {r["chunk_id"]: dict(r) for r in vec_rows}
+    cands = {r["chunk_id"]: {**r, "text": r["body"]} for r in vec_rows}
     missing = [h.chunk_id for h in fts_hits if h.chunk_id not in cands]
     if missing:
-        rows = (
+        for r in (
             db.execute(
                 text(
-                    "SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, text "
+                    "SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, body "
                     "FROM legal_chunks WHERE chunk_id = ANY(:ids);"
                 ),
                 {"ids": missing},
             )
             .mappings()
             .all()
-        )
-        for r in rows:
-            cands[r["chunk_id"]] = dict(r)
+        ):
+            cands[r["chunk_id"]] = {**r, "text": r["body"]}
     return reciprocal_rank_fusion(
         candidates=cands,
-        fts_order=[hit.chunk_id for hit in fts_hits],
-        vec_order=[row["chunk_id"] for row in vec_rows],
+        fts_order=[h.chunk_id for h in fts_hits],
+        vec_order=[r["chunk_id"] for r in vec_rows],
         query=q,
         top_k=top_k,
     )
@@ -201,8 +209,8 @@ def hybrid_search_memory(
     scored.sort(key=lambda p: p[1], reverse=True)
     return reciprocal_rank_fusion(
         candidates=cands,
-        fts_order=[hit.chunk_id for hit in fts_hits],
-        vec_order=[chunk_id for chunk_id, _ in scored[:30]],
+        fts_order=[h.chunk_id for h in fts_hits],
+        vec_order=[cid for cid, _ in scored[:30]],
         query=q,
         top_k=top_k,
     )
