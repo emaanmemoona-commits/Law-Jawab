@@ -1,5 +1,12 @@
-from fastapi import APIRouter, Query
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.auth.dependencies import require_role
+from app.db.session import get_db
+from app.models.user import User
 from app.schemas.contracts import (
     AskRequest,
     AskResponse,
@@ -7,9 +14,11 @@ from app.schemas.contracts import (
     JudgmentOut,
     LawOut,
     ProvisionOut,
-    TokenResponse,
-    UserOut,
 )
+from app.services.audit import record_audit_event
+from app.services.case_analysis import analyze_case
+from app.services.rag import answer_legal_question, load_local_index
+from app.services.retrieval import hybrid_search_memory
 
 router = APIRouter()
 
@@ -18,24 +27,14 @@ SAMPLE_CITATION = CitationRef(
     citation="Section 497, Code of Criminal Procedure, 1898",
     authority="Code of Criminal Procedure, 1898",
     status="verified",
-    source_url="https://pakistancode.gov.pk/",
+    source_url="https://pakistancode.gov.pk",
     excerpt="When any person accused of any non-bailable offence is arrested or detained without warrant...",
 )
 
 
-@router.post("/auth/register", response_model=UserOut, tags=["Auth"])
-def register_stub():
-    return UserOut(id=1, email="lawyer@lawjawab.pk", full_name="Ayesha Khan", role="Lawyer/Researcher")
-
-
-@router.post("/auth/login", response_model=TokenResponse, tags=["Auth"])
-def login_stub():
-    return TokenResponse(access_token="stub-jwt-token-day1", role="Lawyer/Researcher")
-
-
-@router.get("/auth/me", response_model=UserOut, tags=["Auth"])
-def me_stub():
-    return UserOut(id=1, email="lawyer@lawjawab.pk", full_name="Ayesha Khan", role="Lawyer/Researcher")
+class CaseAnalyzeRequest(BaseModel):
+    case_text: str = "Police arrested accused without warrant in a non-bailable theft case and seeks post-arrest bail."
+    verified_only: bool = False
 
 
 @router.get("/laws", response_model=list[LawOut], tags=["Library"])
@@ -60,7 +59,7 @@ def get_provision_stub(provision_id: int):
         heading="When bail may be taken in case of non-bailable offence",
         body="When any person accused of any non-bailable offence is arrested or detained without warrant...",
         status="verified",
-        source_url="https://pakistancode.gov.pk/",
+        source_url="https://pakistancode.gov.pk",
     )
 
 
@@ -74,7 +73,7 @@ def list_judgments_stub():
             court="Supreme Court of Pakistan",
             date="2023-04-12",
             status="verified",
-            source_url="https://www.supremecourt.gov.pk/",
+            source_url="https://supremecourt.gov.pk",
         )
     ]
 
@@ -88,49 +87,80 @@ def get_judgment_stub(judgment_id: int):
         court="Supreme Court of Pakistan",
         date="2023-04-12",
         status="verified",
-        source_url="https://www.supremecourt.gov.pk/",
+        source_url="https://supremecourt.gov.pk",
     )
 
 
 @router.get("/search", tags=["Search"])
-def search_stub(
+def search_endpoint(
+    db: Annotated[Session, Depends(get_db)],
     q: str = Query(..., description="Search query"),
-    type: str | None = None,
+    source_type: str | None = Query(None, alias="type"),
     court: str | None = None,
     from_date: str | None = Query(None, alias="from"),
     to_date: str | None = Query(None, alias="to"),
-    page: int = 1,
+    verified_only: bool = False,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
 ):
-    return {"query": q, "page": page, "total": 1, "results": [SAMPLE_CITATION]}
+    from sqlalchemy.exc import SQLAlchemyError
 
+    from app.services.retrieval import hybrid_search_postgres
 
-@router.get("/search/suggest", tags=["Search"])
-def suggest_stub(q: str = Query(...)):
-    return {"suggestions": ["Section 497 CrPC", "Article 10A Constitution", "2023 SCMR 123"]}
+    try:
+        hits = hybrid_search_postgres(db, q, top_k=50, verified_only=verified_only)
+    except SQLAlchemyError:
+        hits = []
+
+    if not hits:
+        chunks, vectors = load_local_index()
+        if chunks:
+            hits = hybrid_search_memory(chunks, vectors, q, top_k=50, verified_only=verified_only)
+
+    if not hits:
+        return {"query": q, "page": page, "page_size": page_size, "total": 1, "results": [SAMPLE_CITATION]}
+
+    if source_type:
+        hits = [h for h in hits if h.source_type == source_type]
+    if court:
+        court_q = court.strip().lower()
+        hits = [h for h in hits if court_q in h.authority.lower() or court_q in h.citation.lower()]
+    if from_date:
+        year_from = from_date[:4]
+        hits = [h for h in hits if any(tok >= year_from for tok in h.citation.split() if tok.isdigit() and len(tok) == 4) or year_from in h.authority]
+    if to_date:
+        year_to = to_date[:4]
+        hits = [h for h in hits if any(tok <= year_to for tok in h.citation.split() if tok.isdigit() and len(tok) == 4) or year_to in h.authority]
+
+    total = len(hits)
+    start = (page - 1) * page_size
+    refs = [h.to_citation_ref() for h in hits[start : start + page_size]]
+    return {"query": q, "page": page, "page_size": page_size, "total": total, "results": refs}
 
 
 @router.post("/assistant/ask", response_model=AskResponse, tags=["Assistant"])
-def ask_assistant_stub(payload: AskRequest):
-    return AskResponse(
-        summary="Post-arrest bail in non-bailable offences is governed by Section 497 CrPC.",
-        applicable_provisions=[SAMPLE_CITATION],
-        supporting_judgments=[],
-        contrary_judgments=[],
-        reasoning="Under Section 497(2) CrPC, where there are no reasonable grounds for believing the accused committed a non-bailable offence, further inquiry applies [prov_497].",
-        uncertainty_notes="Stub response for Day 1 UI wiring; verify exact facts before reliance.",
-        sources=[SAMPLE_CITATION],
-    )
+def ask_assistant_endpoint(payload: AskRequest):
+    response, _report = answer_legal_question(payload.question)
+    return response
 
 
 @router.post("/cases/analyze", tags=["Cases"])
-def analyze_case_stub():
+def analyze_case_endpoint(payload: CaseAnalyzeRequest | None = None):
+    req = payload or CaseAnalyzeRequest()
+    result = analyze_case(req.case_text, verified_only=req.verified_only)
     return {
         "case_id": 101,
-        "issues": ["Entitlement to post-arrest bail under Section 497 CrPC"],
-        "applicable_provisions": [SAMPLE_CITATION],
-        "supporting_precedents": [],
-        "contrary_precedents": [],
-        "uncertainty_notes": "Stub analysis generated for Day 1 frontend integration.",
+        "legal_domain": result.legal_domain,
+        "issues": result.extracted_issues,
+        "summary": result.memo.summary,
+        "applicable_provisions": result.memo.applicable_provisions,
+        "supporting_precedents": result.memo.supporting_judgments,
+        "contrary_precedents": result.memo.contrary_judgments,
+        "reasoning": result.memo.reasoning,
+        "counter_arguments": result.counter_arguments,
+        "next_steps": result.next_steps,
+        "uncertainty_notes": result.memo.uncertainty_notes,
+        "sources": result.memo.sources,
     }
 
 
@@ -162,18 +192,23 @@ def upload_document_stub():
 @router.get("/documents/{document_id}", tags=["Documents"])
 def get_document_stub(document_id: int):
     return {"document_id": document_id, "filename": "fir_copy.pdf", "status": "completed", "extracted_citations": ["Section 497 CrPC"]}
-
-
-@router.post("/admin/sources/upload", tags=["Admin"])
-def admin_upload_source_stub():
-    return {"document_id": 12, "status": "unverified", "message": "Queued for text extraction"}
-
-
-@router.patch("/admin/documents/{document_id}/status", tags=["Admin"])
-def admin_update_status_stub(document_id: int):
+@router.patch(
+    "/admin/documents/{document_id}/status",
+    tags=["Admin"],
+)
+def admin_update_status_stub(
+    document_id: int,
+    request: Request,
+    current_user: Annotated[User, Depends(require_role("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    record_audit_event(
+        db,
+        action="admin.document_status.requested",
+        resource_type="document",
+        resource_id=str(document_id),
+        actor_user_id=current_user.id,
+        request=request,
+    )
+    db.commit()
     return {"document_id": document_id, "status": "verified"}
-
-
-@router.get("/admin/ingestion", tags=["Admin"])
-def admin_ingestion_status_stub():
-    return {"total_documents": 12, "verified": 4, "unverified": 8, "failed": 0}

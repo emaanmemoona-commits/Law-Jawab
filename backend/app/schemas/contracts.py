@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 VerificationStatus = Literal["unverified", "verified", "superseded", "needs_review"]
-UserRole = Literal["Admin", "Lawyer/Researcher", "Student/General"]
+UserRole = Literal["admin", "lawyer_researcher", "student_general"]
 
 
 class TokenResponse(BaseModel):

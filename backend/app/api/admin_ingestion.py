@@ -24,8 +24,13 @@ import uuid
 from collections import Counter
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
+from sqlalchemy.orm import Session
 
+from app.auth.dependencies import get_current_user, require_role
+from app.db.session import get_db
+from app.models.user import User
+from app.services.audit import record_audit_event
 from app.services.ingestion import (
     MAX_FILE_BYTES,
     IngestionError,
@@ -36,27 +41,11 @@ from app.services.ingestion import (
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Admin-only protection. Security is enforced in the BACKEND, not by hiding
-# buttons. Person A's RBAC dependency is used here.
-# >>> When Person A's login/roles are merged, these routes protect themselves
-#     automatically. If his file/function has a different name, change ONLY
-#     the import line below. <<<
-# ---------------------------------------------------------------------------
-try:
-    from app.core.dependencies import require_role  # Person A's RBAC
-
-    ADMIN_ONLY = [Depends(require_role("Admin"))]
-except ImportError:
-    # Login/roles are not built yet (the whole API is still Day-1 stubs).
-    # We do not crash the app; we warn loudly on every start instead.
-    logger.warning(
-        "SECURITY: /api/admin/* ingestion routes are NOT protected yet. "
-        "They will require the Admin role once app.core.dependencies.require_role exists."
-    )
-    ADMIN_ONLY = []
-
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=ADMIN_ONLY)
+router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[Depends(require_role("admin"))],
+)
 registry = IngestionRegistry()
 
 
@@ -71,7 +60,13 @@ def _run_job(job_id: str, filename: str, data: bytes, content_type: str | None) 
 
 
 @router.post("/sources/upload", status_code=202)
-async def upload_source(background: BackgroundTasks, file: Annotated[UploadFile, File()]) -> dict:
+async def upload_source(
+    background: BackgroundTasks,
+    file: Annotated[UploadFile, File()],
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
     # Read at most limit+1 bytes so a huge upload cannot fill the memory.
     data = await file.read(MAX_FILE_BYTES + 1)
     filename = file.filename or "upload"
@@ -82,6 +77,15 @@ async def upload_source(background: BackgroundTasks, file: Annotated[UploadFile,
 
     job_id = uuid.uuid4().hex
     registry.upsert(job_id, original_filename=os.path.basename(filename), status="queued")
+    record_audit_event(
+        db,
+        action="admin.source_upload.requested",
+        resource_type="source",
+        resource_id=job_id,
+        actor_user_id=current_user.id,
+        request=request,
+    )
+    db.commit()
     background.add_task(_run_job, job_id, filename, data, file.content_type)
     # "document_id"/"message" keep the Day-1 stub's shape for the frontend.
     return {"job_id": job_id, "document_id": job_id, "status": "unverified",

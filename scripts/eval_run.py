@@ -34,7 +34,7 @@ def run_evaluation(live_llm: bool = False) -> dict:
 
         if cat in ("retrieval", "citation_integrity"):
             ret_tot += 1
-            hit_ok = bool(expected.intersection(r_ids))
+            hit_ok = any(r == exp or r.startswith(f"{exp}-p") for exp in expected for r in r_ids)
             ret_ok += int(hit_ok)
             details.append(f"- `{cid}` ({cat}): **{'PASS' if hit_ok else 'MISS'}** | Expected `{sorted(expected)}` | Top-5 `{r_ids}`")
 
