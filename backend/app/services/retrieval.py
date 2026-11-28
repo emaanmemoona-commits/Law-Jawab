@@ -105,9 +105,24 @@ def reciprocal_rank_fusion(
             continue
         fr, vr = f_ranks.get(cid), v_ranks.get(cid)
         score = ((1.0 / (k + fr)) if fr else 0.0) + ((1.0 / (k + vr)) if vr else 0.0)
-        score *= mult * _identifier_boost(query, cid, m["citation"])
-        if score > 0.0:
-            fused.append(RetrievalResult(chunk_id=cid, source_type=m["source_type"], citation=m["citation"], authority=m["authority"], jurisdiction=m["jurisdiction"], status=m["status"], source_url=m["source_url"], text=m["text"], hybrid_score=round(score, 6), fts_rank=fr, vector_rank=vr))
+        boost = _identifier_boost(query, cid, m["citation"])
+        final = score * mult * boost
+        if final > 0.0:
+            fused.append(
+                RetrievalResult(
+                    chunk_id=cid,
+                    source_type=m["source_type"],
+                    citation=m["citation"],
+                    authority=m["authority"],
+                    jurisdiction=m["jurisdiction"],
+                    status=m["status"],
+                    source_url=m["source_url"],
+                    text=m["text"],
+                    hybrid_score=round(final, 6),
+                    fts_rank=fr,
+                    vector_rank=vr,
+                )
+            )
     fused.sort(key=lambda r: r.hybrid_score, reverse=True)
     return fused[:top_k]
 
@@ -123,7 +138,7 @@ def hybrid_search_postgres(db: Session, query: str, *, top_k: int = 5, verified_
             text(
                 f"SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, text "
                 f"FROM legal_chunks WHERE embedding IS NOT NULL {status_sql} "
-                "ORDER BY embedding <=> CAST(:qv AS vector) LIMIT 15;"
+                "ORDER BY embedding <=> CAST(:qv AS vector) LIMIT 25;"
             ),
             {"qv": q_vec},
         )
