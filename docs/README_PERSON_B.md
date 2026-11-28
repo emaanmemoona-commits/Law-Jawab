@@ -30,6 +30,10 @@ source in `data/sources.csv` and marked `unverified` until a teammate checks it.
 | Autocomplete | `backend/app/services/trie.py`, `backend/app/api/suggest.py` | An in-memory Trie (prefix tree) behind `GET /api/search/suggest`. Lookup time depends on what was typed, not on library size. Top results are picked with a heap, and verified sources rank first. |
 | Admin ingestion | `backend/app/api/admin_ingestion.py` | `POST /api/admin/sources/upload` (background processing), `GET /api/admin/ingestion` (status, failures, duplicates, OCR confidence). Locks to the Admin role automatically once `require_role` is merged. |
 | Corpus scripts | `scripts/ingest_folder.py` → `scripts/parse_corpus.py` | Batch pipeline: raw files → extracted text (`data/extracted/`) → reviewable JSON (`data/seed/`) and `data/processed/corpus.json`, which `scripts/build_embeddings.py` (AI & Retrieval lane) chunks and embeds. Everything is `unverified` until a teammate checks it against the official source. |
+| Human verification (QA) | `scripts/qa_check.py`, `backend/app/services/verification.py` | A teammate checks the 20 demo-critical provisions against the official PDF page (the script shows which page). Answers are logged in `data/verified.csv` (who, when, note) and become `verified` / `needs_review` everywhere: seed files, corpus and autocomplete ranking. |
+| Verification queue | `backend/app/api/verification.py` | `GET /api/admin/verification-queue` lists what still needs checking (filter by status, law, kind). `PATCH /api/admin/verification/{id}` records a check. |
+| Document Analyzer | `backend/app/api/documents.py`, `backend/app/services/document_analyzer.py` | `POST /api/documents/upload`: a user's case file is validated, extracted (OCR if scanned), and every statute/case reference is detected and linked to the Legal Library. `GET /api/documents/{id}` returns the saved analysis. |
+| Treatment flags | `data/treatments.csv` | Per demo judgment: treatment (`followed` / `distinguished` / `overruled` / `not_yet_considered`) and outcome (e.g. "bail granted"), carried into `judgments.json` and the corpus. |
 | Corpus hand-off | `backend/app/services/corpus_export.py` | Rebuilds each statute as `Section N. Heading.` blocks so the retrieval chunker makes exactly one chunk per section (`CrPC-497`). Tested against the real chunker. |
 | DB loader (when tables exist) | `scripts/load_corpus.py` | Loads `data/seed/` into the `laws`, `provisions`, `judgments`, `documents` and `document_pages` tables by reading the real schema. Safe to re-run. |
 
@@ -67,6 +71,11 @@ An AI coding assistant (Claude) was used to help write and test this code.
   (e.g. CrPC 10–27 omitted in 2001; Contract Act 76–123 moved to the Sale of Goods Act).
 - The judgments are recent and unreported, so they are identified by case number
   (e.g. "Criminal Petition No. 813 of 2026") rather than a law-report citation.
+- Seeded demo users and the demo workspace depend on the auth and workspace
+  endpoints (Backend lane); the DB loader (`scripts/load_corpus.py`) runs as soon as
+  the `laws`/`provisions`/`judgments` tables exist.
+- Recent 2026 judgments have not yet been cited by later courts, so their treatment
+  is honestly `not_yet_considered` unless a later judgment says otherwise.
 - Admin ingestion routes lock to the Admin role automatically once
   `app.core.dependencies.require_role` is merged; until then the server logs a warning.
 

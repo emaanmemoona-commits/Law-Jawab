@@ -322,10 +322,27 @@ def parse_statute(text: str, law_short_name: str) -> list[Provision]:
 
     chosen = _choose(cands)
 
+    # Schedule trap: many Acts end with a numbered table (the Limitation Act's
+    # First Schedule has "articles" 1-183). Those rows can continue the number
+    # run after the last real section. A schedule is a SCHEDULE heading after
+    # which the numbering RESTARTS (1, 2, 3...); real sections never restart.
     schedule_at = None
     if chosen:
-        sched = _SCHEDULE.search(text, chosen[-1][0].body_start)
-        schedule_at = sched.start() if sched else None
+        for sched in _SCHEDULE.finditer(text, chosen[0][0].body_start):
+            following = [c for c in all_cands if c.line_start > sched.start()][:5]
+            restarts = any(_sort_key(c.options[0])[0] <= 3 for c in following)
+            # Schedules sit at the END of a law: a SCHEDULE line that would cut
+            # away most sections (e.g. an early mention in the Constitution)
+            # is not the real schedule, so keep looking further down.
+            kept = sum(1 for c, _ in chosen if c.line_start < sched.start())
+            if restarts and kept >= max(3, len(chosen) // 4):
+                schedule_at = sched.start()
+                break
+        if schedule_at is not None:
+            chosen = [(c, n) for c, n in chosen if c.line_start < schedule_at]
+        else:
+            sched = _SCHEDULE.search(text, chosen[-1][0].body_start)
+            schedule_at = sched.start() if sched else None
 
     provisions: list[Provision] = []
     for order, (cand, number) in enumerate(chosen, start=1):

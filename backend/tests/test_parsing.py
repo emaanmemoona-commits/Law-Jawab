@@ -236,3 +236,54 @@ the State. means the Federal Government.
     assert [p.number for p in provs] == ["5", "6", "7"]
     assert provs[1].heading == "High treason"
     assert provs[1].text.startswith("(1) Any person who abrogates")
+
+
+LIMITATION_STYLE = """CONTENTS
+1. Short title, extent and commencement.
+2. Definitions.
+3. Dismissal of suits, etc., instituted, etc., after period of limitation.
+4. Proceedings where Court is closed.
+5. Extension of period in certain cases.
+1. Short title, extent and commencement. This Act may be called the Limitation Act, 1908.
+2. Definitions. In this Act, unless there is anything repugnant in the subject or context.
+3. Dismissal of suits. Subject to the provisions contained in sections 4 to 25, every suit
+instituted after the period of limitation prescribed shall be dismissed.
+4. Proceedings where Court is closed. Where the period of limitation expires on a day when
+the Court is closed, the suit may be instituted on the day the Court reopens.
+5. Extension of period in certain cases. Any appeal may be admitted after the period.
+THE FIRST SCHEDULE
+FIRST DIVISION: SUITS
+1. For the balance of money advanced in payment of goods. Three years.
+2. For compensation for doing an act alleged to be in pursuance of an enactment. Ninety days.
+3. For the price of food or drink sold by the keeper of a hotel. One year.
+6. Suit for compensation for an act which would, if done, not be actionable. One year.
+7. For the wages of a household servant. Three years from when the wages accrue due.
+8. For the price of lodging. One year.
+"""
+
+
+def test_schedule_rows_are_not_sections():
+    provs = parse_statute(LIMITATION_STYLE, "Limitation Act")
+    assert [p.number for p in provs] == ["1", "2", "3", "4", "5"]
+    assert "FIRST SCHEDULE" not in provs[-1].text  # the last section stops at the schedule
+    assert "household servant" not in provs[-1].text
+
+
+def test_last_section_is_kept_when_no_schedule():
+    text = LIMITATION_STYLE.split("THE FIRST SCHEDULE")[0]
+    assert [p.number for p in parse_statute(text, "Limitation Act")] == ["1", "2", "3", "4", "5"]
+
+
+def test_early_schedule_mention_does_not_cut_the_law():
+    body = "\n".join(
+        f"{n}. Heading number {n}. The text of article {n} is long enough to be a real provision."
+        for n in range(3, 21)
+    )
+    text = (
+        "1. Name of country. Pakistan shall be a Federal Republic to be known as Pakistan.\n"
+        "2. State religion. Islam shall be the State religion of Pakistan.\n"
+        "SCHEDULE\n"
+        "1. A short list item that restarts the numbering early on.\n" + body + "\n"
+    )
+    numbers = [p.number for p in parse_statute(text, "Constitution")]
+    assert numbers == [str(n) for n in range(1, 21)]
