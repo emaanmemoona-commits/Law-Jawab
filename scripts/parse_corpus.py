@@ -32,8 +32,19 @@ from _paths import EXTRACTED_DIR, PROCESSED_DIR, REGISTRY, SEED_DIR, SOURCES_CSV
 from app.services.corpus_export import build_corpus
 from app.services.ingestion import IngestionRegistry
 from app.services.parsing import parse_judgment, parse_statute
+from app.services.verification import apply_statuses, load_statuses
 
 REQUIRED_COLUMNS = {"filename", "kind", "title", "short_name", "official_url", "retrieved_on"}
+TREATMENTS_CSV = SEED_DIR.parent / "treatments.csv"
+ALLOWED_TREATMENTS = {"followed", "distinguished", "overruled", "not_yet_considered"}
+
+
+def load_treatments() -> dict[str, dict]:
+    """data/treatments.csv: filename,treatment,outcome,note (optional file)."""
+    if not TREATMENTS_CSV.exists():
+        return {}
+    with open(TREATMENTS_CSV, newline="", encoding="utf-8-sig") as fh:
+        return {r["filename"].strip(): r for r in csv.DictReader(fh) if r.get("filename")}
 
 
 def slug(text: str) -> str:
@@ -125,7 +136,7 @@ def main() -> int:
                 "id": processed["sha256"][:12], "document_id": processed["sha256"][:16],
                 "court": item["court"] or row.get("court_or_act", "").strip() or None,
                 "title": item["title"] or row["title"].strip(),
-                "full_text": text, **source_info,
+                "full_text": text, "source_filename": name, **source_info,
             })
             judgments.append(item)
             empty = [k for k in ("citation", "court", "decision_date", "case_number") if not item.get(k)]
@@ -133,6 +144,27 @@ def main() -> int:
                   + (f" | not found: {', '.join(empty)}" if empty else " | all fields found"))
         else:
             problems.append(f"{name}: kind must be 'statute' or 'judgment', got '{kind}'")
+
+    # Human checks (data/verified.csv) and treatment flags (data/treatments.csv)
+    statuses = load_statuses()
+    n_prov = apply_statuses(provisions, statuses)
+    n_judg = apply_statuses(judgments, statuses)
+    treatments = load_treatments()
+    for j in judgments:
+        t = treatments.get(j.get("source_filename", ""))
+        if t:
+            value = (t.get("treatment") or "").strip()
+            if value and value not in ALLOWED_TREATMENTS:
+                problems.append(f"treatments.csv: '{value}' for {j['source_filename']} must be one of "
+                                f"{sorted(ALLOWED_TREATMENTS)}")
+                value = ""
+            j["treatment"] = value or None
+            j["outcome"] = (t.get("outcome") or "").strip() or None
+    verified = sum(1 for p in provisions if p.get("status") == "verified")
+    review = sum(1 for p in provisions if p.get("status") == "needs_review")
+    print(f"[QA] {verified} provisions verified, {review} need review "
+          f"({n_prov + n_judg} human checks applied); {sum(1 for j in judgments if j.get('treatment'))}"
+          f" judgments have treatment flags")
 
     SEED_DIR.mkdir(parents=True, exist_ok=True)
     for fname, data in [("laws.json", laws), ("provisions.json", provisions),

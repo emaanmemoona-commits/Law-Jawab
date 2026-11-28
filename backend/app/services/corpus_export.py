@@ -67,6 +67,23 @@ def statute_item(law: dict, provisions: list[dict]) -> dict:
     }
 
 
+def provision_item(law: dict, provision: dict) -> dict:
+    """
+    One corpus item per provision, so each section carries its OWN status:
+    a section a teammate verified shows "verified" even if the rest of the
+    law is still "unverified". The chunk ID stays the same (e.g. CrPC-497).
+    """
+    return {
+        "source_type": "statute",
+        "short_title": law["short_name"],
+        "title": law["title"],
+        "text": statute_text_for_chunker(law["short_name"], [provision]),
+        "status": provision.get("status", law.get("status", "unverified")),
+        "source_url": law.get("official_url", ""),
+        "provision_id": provision.get("id"),
+    }
+
+
 def judgment_item(judgment: dict) -> dict:
     # Person C's chunker needs a citation string for chunk IDs. If the
     # judgment has no reported citation, fall back to its case number,
@@ -82,6 +99,9 @@ def judgment_item(judgment: dict) -> dict:
         "source_url": judgment.get("official_url", ""),
         "decision_date": judgment.get("decision_date"),
         "case_number": judgment.get("case_number"),
+        "treatment": judgment.get("treatment"),
+        "outcome": judgment.get("outcome"),
+        "judgment_id": judgment.get("id"),
     }
 
 
@@ -90,6 +110,9 @@ def build_corpus(laws: list[dict], provisions: list[dict], judgments: list[dict]
     by_law: dict[str, list[dict]] = {}
     for prov in provisions:
         by_law.setdefault(prov["law_id"], []).append(prov)
-    items = [statute_item(law, by_law.get(law["id"], [])) for law in laws]
+    items: list[dict] = []
+    for law in laws:
+        for prov in sorted(by_law.get(law["id"], []), key=lambda p: p.get("order", 0)):
+            items.append(provision_item(law, prov))
     items.extend(judgment_item(j) for j in judgments if j.get("full_text"))
     return items

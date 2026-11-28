@@ -39,14 +39,29 @@ def sample_corpus():
 
 def test_corpus_shape_matches_build_embeddings():
     corpus = sample_corpus()
-    statute, judgment = corpus[0], corpus[1]
-    assert len(corpus) == 2
+    statutes = [c for c in corpus if c["source_type"] == "statute"]
+    judgment = next(c for c in corpus if c["source_type"] == "judgment")
+    assert len(statutes) == 3 and len(corpus) == 4  # one item per section + 1 judgment
     for key in ("source_type", "short_title", "title", "text", "status", "source_url"):
-        assert key in statute
+        assert key in statutes[0]
     for key in ("source_type", "citation", "title", "court", "text", "status", "source_url"):
         assert key in judgment
-    assert statute["text"].startswith("Section 496. In what cases bail to be taken.")
+    assert statutes[0]["text"].startswith("Section 496. In what cases bail to be taken.")
     assert judgment["citation"] == "Criminal Petition No. 12 of 2022"  # fallback when unreported
+
+
+def test_each_section_keeps_its_own_status():
+    provisions = []
+    for p in parse_statute(CRPC_TEXT, "CrPC"):
+        item = p.to_dict()
+        item["law_id"] = "crpc"
+        item["id"] = f"crpc-{p.number}"
+        provisions.append(item)
+    provisions[1]["status"] = "verified"  # a teammate checked Section 497
+    law = {"id": "crpc", "title": "CrPC", "short_name": "CrPC", "status": "unverified"}
+    corpus = build_corpus([law], provisions, [])
+    assert [c["status"] for c in corpus] == ["unverified", "verified", "unverified"]
+    assert corpus[1]["provision_id"] == "crpc-497"
 
 
 def test_constitution_uses_article_word():
@@ -56,19 +71,22 @@ def test_constitution_uses_article_word():
 
 def test_works_with_person_c_chunker():
     chunker = pytest.importorskip("app.services.chunker")  # exists in the team repo
-    item = sample_corpus()[0]
-    chunks = chunker.chunk_statute(short_title=item["short_title"], full_title=item["title"],
-                                   raw_text=item["text"], status=item["status"],
-                                   source_url=item["source_url"])
+    ids, texts = [], []
+    for item in [c for c in sample_corpus() if c["source_type"] == "statute"]:
+        for c in chunker.chunk_statute(short_title=item["short_title"], full_title=item["title"],
+                                       raw_text=item["text"], status=item["status"],
+                                       source_url=item["source_url"]):
+            ids.append(c.chunk_id)
+            texts.append(c.text)
     # exactly one chunk per section, and the "Section 496 shall not apply"
     # line inside 497 must NOT create a fake extra chunk
-    assert [c.chunk_id for c in chunks] == ["CrPC-496", "CrPC-497", "CrPC-498"]
-    assert "Section 496 shall not apply" in chunks[1].text
+    assert ids == ["CrPC-496", "CrPC-497", "CrPC-498"]
+    assert "Section 496 shall not apply" in texts[1]
 
 
 def test_judgment_works_with_person_c_chunker():
     chunker = pytest.importorskip("app.services.chunker")
-    item = sample_corpus()[1]
+    item = next(c for c in sample_corpus() if c["source_type"] == "judgment")
     chunks = chunker.chunk_judgment(citation=item["citation"], case_title=item["title"],
                                     court=item["court"], raw_text=item["text"],
                                     status=item["status"], source_url=item["source_url"])
