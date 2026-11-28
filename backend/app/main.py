@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api.auth import router as auth_router
 from app.api.stubs import router as api_router
 from app.core.config import settings
 from app.db.session import get_db
@@ -30,4 +31,5 @@ def health_check(db: Annotated[Session, Depends(get_db)]):
     return {"status": "ok", "database": "connected", "pgvector": "ready"}
 
 
+app.include_router(auth_router, prefix="/api")
 app.include_router(api_router, prefix="/api")

@@ -1,5 +1,11 @@
-from fastapi import APIRouter, Query
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy.orm import Session
+
+from app.auth.dependencies import require_role
+from app.db.session import get_db
+from app.models.user import User
 from app.schemas.contracts import (
     AskRequest,
     AskResponse,
@@ -7,9 +13,8 @@ from app.schemas.contracts import (
     JudgmentOut,
     LawOut,
     ProvisionOut,
-    TokenResponse,
-    UserOut,
 )
+from app.services.audit import record_audit_event
 
 router = APIRouter()
 
@@ -21,21 +26,6 @@ SAMPLE_CITATION = CitationRef(
     source_url="https://pakistancode.gov.pk/",
     excerpt="When any person accused of any non-bailable offence is arrested or detained without warrant...",
 )
-
-
-@router.post("/auth/register", response_model=UserOut, tags=["Auth"])
-def register_stub():
-    return UserOut(id=1, email="lawyer@lawjawab.pk", full_name="Ayesha Khan", role="Lawyer/Researcher")
-
-
-@router.post("/auth/login", response_model=TokenResponse, tags=["Auth"])
-def login_stub():
-    return TokenResponse(access_token="stub-jwt-token-day1", role="Lawyer/Researcher")
-
-
-@router.get("/auth/me", response_model=UserOut, tags=["Auth"])
-def me_stub():
-    return UserOut(id=1, email="lawyer@lawjawab.pk", full_name="Ayesha Khan", role="Lawyer/Researcher")
 
 
 @router.get("/laws", response_model=list[LawOut], tags=["Library"])
@@ -165,15 +155,44 @@ def get_document_stub(document_id: int):
 
 
 @router.post("/admin/sources/upload", tags=["Admin"])
-def admin_upload_source_stub():
+def admin_upload_source_stub(
+    request: Request,
+    current_user: Annotated[User, Depends(require_role("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    record_audit_event(
+        db,
+        action="admin.source_upload.requested",
+        resource_type="source",
+        actor_user_id=current_user.id,
+        request=request,
+    )
+    db.commit()
     return {"document_id": 12, "status": "unverified", "message": "Queued for text extraction"}
 
 
-@router.patch("/admin/documents/{document_id}/status", tags=["Admin"])
-def admin_update_status_stub(document_id: int):
+@router.patch(
+    "/admin/documents/{document_id}/status",
+    tags=["Admin"],
+)
+def admin_update_status_stub(
+    document_id: int,
+    request: Request,
+    current_user: Annotated[User, Depends(require_role("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    record_audit_event(
+        db,
+        action="admin.document_status.requested",
+        resource_type="document",
+        resource_id=str(document_id),
+        actor_user_id=current_user.id,
+        request=request,
+    )
+    db.commit()
     return {"document_id": document_id, "status": "verified"}
 
 
-@router.get("/admin/ingestion", tags=["Admin"])
+@router.get("/admin/ingestion", tags=["Admin"], dependencies=[Depends(require_role("admin"))])
 def admin_ingestion_status_stub():
     return {"total_documents": 12, "verified": 4, "unverified": 8, "failed": 0}
