@@ -111,7 +111,7 @@ def validate_and_sanitize_response(
 
     if not combined_sources and evidence:
         for ev in evidence:
-            base_id = ev.chunk_id.split("-p")
+            base_id, _, _ = ev.chunk_id.partition("-p")
             if ev.chunk_id in summary or ev.chunk_id in reasoning or base_id in summary or base_id in reasoning:
                 combined_sources.append(ev.to_citation_ref())
 

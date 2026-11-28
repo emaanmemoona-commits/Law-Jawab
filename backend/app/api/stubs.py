@@ -102,7 +102,7 @@ def search_endpoint(
     verified_only: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
 ):
     hits = []
     try:
