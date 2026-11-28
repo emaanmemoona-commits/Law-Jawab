@@ -1,8 +1,7 @@
-﻿from typing import Annotated
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
@@ -19,7 +18,7 @@ from app.schemas.contracts import (
 from app.services.audit import record_audit_event
 from app.services.case_analysis import analyze_case
 from app.services.rag import answer_legal_question, load_local_index
-from app.services.retrieval import hybrid_search_memory, hybrid_search_postgres
+from app.services.retrieval import hybrid_search_memory
 
 router = APIRouter()
 
@@ -104,7 +103,9 @@ def search_endpoint(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
 ):
-    hits = []
+    from sqlalchemy.exc import SQLAlchemyError
+    from app.services.retrieval import hybrid_search_postgres
+
     try:
         hits = hybrid_search_postgres(db, q, top_k=50, verified_only=verified_only)
     except SQLAlchemyError:
@@ -125,25 +126,14 @@ def search_endpoint(
         hits = [h for h in hits if court_q in h.authority.lower() or court_q in h.citation.lower()]
     if from_date:
         year_from = from_date[:4]
-        hits = [
-            h
-            for h in hits
-            if any(tok >= year_from for tok in h.citation.split() if tok.isdigit() and len(tok) == 4)
-            or year_from in h.authority
-        ]
+        hits = [h for h in hits if any(tok >= year_from for tok in h.citation.split() if tok.isdigit() and len(tok) == 4) or year_from in h.authority]
     if to_date:
         year_to = to_date[:4]
-        hits = [
-            h
-            for h in hits
-            if any(tok <= year_to for tok in h.citation.split() if tok.isdigit() and len(tok) == 4)
-            or year_to in h.authority
-        ]
+        hits = [h for h in hits if any(tok <= year_to for tok in h.citation.split() if tok.isdigit() and len(tok) == 4) or year_to in h.authority]
 
     total = len(hits)
     start = (page - 1) * page_size
-    paged_hits = hits[start : start + page_size]
-    refs = [h.to_citation_ref() for h in paged_hits]
+    refs = [h.to_citation_ref() for h in hits[start : start + page_size]]
     return {"query": q, "page": page, "page_size": page_size, "total": total, "results": refs}
 
 
@@ -201,8 +191,6 @@ def upload_document_stub():
 @router.get("/documents/{document_id}", tags=["Documents"])
 def get_document_stub(document_id: int):
     return {"document_id": document_id, "filename": "fir_copy.pdf", "status": "completed", "extracted_citations": ["Section 497 CrPC"]}
-
-
 @router.patch(
     "/admin/documents/{document_id}/status",
     tags=["Admin"],
@@ -211,6 +199,7 @@ def admin_update_status_stub(
     document_id: int,
     request: Request,
     current_user: Annotated[User, Depends(require_role("admin"))],
+    db: Annotated[Session, Depends(get_db)],
 ):
     record_audit_event(
         db,
