@@ -104,6 +104,7 @@ def search_endpoint(
     page_size: int = Query(10, ge=1, le=50),
 ):
     from sqlalchemy.exc import SQLAlchemyError
+
     from app.services.retrieval import hybrid_search_postgres
 
     try:
