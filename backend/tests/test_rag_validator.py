@@ -1,6 +1,15 @@
-﻿from app.services.chunker import LegalChunk
+import httpx
+import pytest
+
+from app.services.chunker import LegalChunk
 from app.services.citation_validator import INSUFFICIENT_MSG, validate_and_sanitize_response
-from app.services.rag import answer_legal_question
+from app.services.rag import (
+    FALLBACK_MODEL,
+    AssistantTimeoutError,
+    AssistantUnavailableError,
+    answer_legal_question,
+    call_ollama_json,
+)
 from app.services.retrieval import RetrievalResult, embed_texts
 
 
@@ -78,3 +87,35 @@ def test_end_to_end_rag_pipeline_with_mock_llm(monkeypatch):
     )
     assert report.is_valid is True
     assert any(s.chunk_id == "CrPC-497" for s in response.sources)
+
+
+def test_ollama_timeout_uses_configured_timeout_and_raises_timeout_error(monkeypatch):
+    observed_timeouts = []
+
+    def timeout_request(_url, *, json, timeout):
+        observed_timeouts.append(timeout)
+        raise httpx.ReadTimeout("timed out")
+
+    monkeypatch.setattr("app.services.rag.httpx.post", timeout_request)
+
+    with pytest.raises(AssistantTimeoutError):
+        call_ollama_json("prompt", model=FALLBACK_MODEL, timeout=0.25)
+
+    assert observed_timeouts == [0.25]
+
+
+def test_ollama_malformed_response_raises_unavailable_error(monkeypatch):
+    class MalformedResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return []
+
+    monkeypatch.setattr(
+        "app.services.rag.httpx.post",
+        lambda *_args, **_kwargs: MalformedResponse(),
+    )
+
+    with pytest.raises(AssistantUnavailableError):
+        call_ollama_json("prompt", model=FALLBACK_MODEL)

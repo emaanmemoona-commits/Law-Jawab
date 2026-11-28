@@ -304,3 +304,54 @@ def test_admin_document_status_request_is_audited(auth_client):
         assert event.action == "admin.document_status.requested"
         assert event.actor_user_id == user_id
         assert event.resource_id == "42"
+
+
+def test_workspace_routes_require_authentication(auth_client):
+    client, _ = auth_client
+
+    list_response = client.get("/api/workspaces")
+    create_response = client.post("/api/workspaces", json={"title": "Research"})
+
+    assert list_response.status_code == 401
+    assert create_response.status_code == 401
+
+
+def test_workspace_create_and_list_are_scoped_to_authenticated_owner(auth_client):
+    client, session_factory = auth_client
+    owner_a_id, owner_a_role = create_user(session_factory, "student_general")
+    owner_b_id, owner_b_role = create_user(session_factory, "lawyer_researcher")
+    owner_a_headers = {
+        "Authorization": f"Bearer {create_access_token(user_id=owner_a_id, role=owner_a_role)}"
+    }
+    owner_b_headers = {
+        "Authorization": f"Bearer {create_access_token(user_id=owner_b_id, role=owner_b_role)}"
+    }
+
+    create_a = client.post(
+        "/api/workspaces",
+        headers=owner_a_headers,
+        json={"title": "A's workspace"},
+    )
+    create_b = client.post(
+        "/api/workspaces",
+        headers=owner_b_headers,
+        json={"title": "B's workspace"},
+    )
+
+    assert create_a.status_code == 201
+    assert create_a.json()["owner_id"] == owner_a_id
+    assert create_b.status_code == 201
+    assert create_b.json()["owner_id"] == owner_b_id
+
+    list_a = client.get("/api/workspaces", headers=owner_a_headers)
+    list_b = client.get("/api/workspaces", headers=owner_b_headers)
+
+    assert [workspace["title"] for workspace in list_a.json()] == ["A's workspace"]
+    assert [workspace["title"] for workspace in list_b.json()] == ["B's workspace"]
+
+    spoofed_owner = client.post(
+        "/api/workspaces",
+        headers=owner_a_headers,
+        json={"title": "Spoofed", "owner_id": owner_b_id},
+    )
+    assert spoofed_owner.status_code == 422

@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 VerificationStatus = Literal["unverified", "verified", "superseded", "needs_review"]
 UserRole = Literal["admin", "lawyer_researcher", "student_general"]
@@ -59,8 +60,10 @@ class CitationRef(BaseModel):
 
 
 class AskRequest(BaseModel):
-    question: str = Field(..., min_length=3)
-    workspace_id: int | None = None
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    question: str = Field(..., min_length=3, max_length=4000)
+    workspace_id: int | None = Field(default=None, gt=0)
 
 
 class AskResponse(BaseModel):
@@ -71,3 +74,19 @@ class AskResponse(BaseModel):
     reasoning: str
     uncertainty_notes: str | None
     sources: list[CitationRef]
+
+
+class WorkspaceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=255)
+
+
+class WorkspaceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    owner_id: int
+    created_at: datetime
+    updated_at: datetime
