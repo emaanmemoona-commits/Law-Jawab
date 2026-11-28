@@ -20,7 +20,8 @@ def auth_client():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    test_tables = [table for table in Base.metadata.sorted_tables if table.name != "legal_chunks"]
+    Base.metadata.create_all(engine, tables=test_tables)
     test_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
     def override_get_db():

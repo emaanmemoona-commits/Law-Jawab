@@ -27,33 +27,9 @@ class FTSHit:
     fts_score: float
 
 
-FTS_TABLE_DDL = """
-CREATE TABLE IF NOT EXISTS legal_chunks (
-    chunk_id TEXT PRIMARY KEY,
-    source_type TEXT NOT NULL,
-    citation TEXT NOT NULL,
-    authority TEXT NOT NULL,
-    jurisdiction TEXT NOT NULL DEFAULT 'Pakistan',
-    status TEXT NOT NULL DEFAULT 'unverified',
-    source_url TEXT NOT NULL DEFAULT '',
-    body TEXT NOT NULL,
-    tsv tsvector GENERATED ALWAYS AS (
-        setweight(to_tsvector('english', coalesce(citation, '')), 'A') ||
-        setweight(to_tsvector('english', coalesce(authority, '')), 'B') ||
-        setweight(to_tsvector('english', coalesce(body, '')), 'C')
-    ) STORED
-);
-CREATE INDEX IF NOT EXISTS idx_legal_chunks_tsv ON legal_chunks USING GIN (tsv);
-"""
-
-
 def ensure_fts_schema(db: Session) -> None:
-    """Create the legal_chunks table and GIN tsvector index if not present."""
-    for stmt in FTS_TABLE_DDL.strip().split(";"):
-        clean_stmt = stmt.strip()
-        if clean_stmt:
-            db.execute(text(clean_stmt))
-    db.commit()
+    """Confirm the Alembic-managed full-text search schema is present."""
+    db.execute(text("SELECT 1 FROM legal_chunks LIMIT 0"))
 
 
 def upsert_chunks_for_fts(db: Session, chunks: list[LegalChunk]) -> int:
@@ -64,10 +40,10 @@ def upsert_chunks_for_fts(db: Session, chunks: list[LegalChunk]) -> int:
     upsert_sql = text(
         """
         INSERT INTO legal_chunks (
-            chunk_id, source_type, citation, authority, jurisdiction, status, source_url, body
+            chunk_id, source_type, citation, authority, jurisdiction, status, source_url, text
         )
         VALUES (
-            :chunk_id, :source_type, :citation, :authority, :jurisdiction, :status, :source_url, :body
+            :chunk_id, :source_type, :citation, :authority, :jurisdiction, :status, :source_url, :text
         )
         ON CONFLICT (chunk_id) DO UPDATE SET
             source_type = EXCLUDED.source_type,
@@ -76,7 +52,7 @@ def upsert_chunks_for_fts(db: Session, chunks: list[LegalChunk]) -> int:
             jurisdiction = EXCLUDED.jurisdiction,
             status = EXCLUDED.status,
             source_url = EXCLUDED.source_url,
-            body = EXCLUDED.body;
+            text = EXCLUDED.text;
         """
     )
     for chunk in chunks:
@@ -90,7 +66,7 @@ def upsert_chunks_for_fts(db: Session, chunks: list[LegalChunk]) -> int:
                 "jurisdiction": chunk.jurisdiction,
                 "status": chunk.status,
                 "source_url": chunk.source_url,
-                "body": chunk.text,
+                "text": chunk.text,
             },
         )
     db.commit()
@@ -120,7 +96,7 @@ def search_fts_postgres(
             jurisdiction,
             status,
             source_url,
-            left(body, 400) AS excerpt,
+            left(text, 400) AS excerpt,
             ts_rank_cd(tsv, websearch_to_tsquery('english', :q)) AS rank
         FROM legal_chunks
         WHERE tsv @@ websearch_to_tsquery('english', :q)

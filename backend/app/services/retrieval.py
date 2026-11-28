@@ -82,12 +82,12 @@ def hybrid_search_postgres(db: Session, query: str, *, top_k: int = 5, verified_
     fts_hits = search_fts_postgres(db, q, limit=15, verified_only=verified_only)
     q_vec = "[" + ",".join(f"{x:.6f}" for x in embed_texts([q])[0]) + "]"
     status_sql = "AND status = 'verified'" if verified_only else "AND status != 'superseded'"
-    vec_rows = db.execute(text(f"SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, body FROM legal_chunks WHERE embedding IS NOT NULL {status_sql} ORDER BY embedding <=> CAST(:qv AS vector) LIMIT 15;"), {"qv": q_vec}).mappings().all()
-    cands = {r["chunk_id"]: {**r, "text": r["body"]} for r in vec_rows}
+    vec_rows = db.execute(text(f"SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, text FROM legal_chunks WHERE embedding IS NOT NULL {status_sql} ORDER BY embedding <=> CAST(:qv AS vector) LIMIT 15;"), {"qv": q_vec}).mappings().all()
+    cands = {r["chunk_id"]: dict(r) for r in vec_rows}
     missing = [h.chunk_id for h in fts_hits if h.chunk_id not in cands]
     if missing:
-        for r in db.execute(text("SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, body FROM legal_chunks WHERE chunk_id = ANY(:ids);"), {"ids": missing}).mappings().all():
-            cands[r["chunk_id"]] = {**r, "text": r["body"]}
+        for r in db.execute(text("SELECT chunk_id, source_type, citation, authority, jurisdiction, status, source_url, text FROM legal_chunks WHERE chunk_id = ANY(:ids);"), {"ids": missing}).mappings().all():
+            cands[r["chunk_id"]] = dict(r)
     return reciprocal_rank_fusion(candidates=cands, fts_order=[h.chunk_id for h in fts_hits], vec_order=[r["chunk_id"] for r in vec_rows], top_k=top_k)
 
 def hybrid_search_memory(chunks: list[LegalChunk], embeddings: list[list[float]], query: str, *, top_k: int = 5, verified_only: bool = False) -> list[RetrievalResult]:
