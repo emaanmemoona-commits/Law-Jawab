@@ -94,6 +94,7 @@ def get_judgment_stub(judgment_id: int):
 
 @router.get("/search", tags=["Search"])
 def search_endpoint(
+    db: Annotated[Session, Depends(get_db)],
     q: str = Query(..., description="Search query"),
     source_type: str | None = Query(None, alias="type"),
     court: str | None = None,
@@ -102,7 +103,6 @@ def search_endpoint(
     verified_only: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
-    db: Annotated[Session, Depends(get_db)],
 ):
     hits = []
     try:
@@ -211,7 +211,6 @@ def admin_update_status_stub(
     document_id: int,
     request: Request,
     current_user: Annotated[User, Depends(require_role("admin"))],
-    db: Annotated[Session, Depends(get_db)],
 ):
     record_audit_event(
         db,
