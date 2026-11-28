@@ -18,14 +18,14 @@ main.py: include BEFORE the stubs router:
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.api.admin_ingestion import ADMIN_ONLY
+from app.auth.dependencies import require_role
 from app.services.document_analyzer import load_seed
 from app.services.verification import ALLOWED_STATUSES, load_statuses, record_check
 
-router = APIRouter(prefix="/admin", tags=["Admin"], dependencies=ADMIN_ONLY)
+router = APIRouter(prefix="/admin", tags=["Admin"], dependencies=[Depends(require_role("admin"))])
 
 
 class CheckIn(BaseModel):
