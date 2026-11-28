@@ -1,0 +1,47 @@
+# Legal terms for autocomplete. One per line. Lines starting with # are ignored.
+bail
+pre-arrest bail
+post-arrest bail
+bail after arrest
+cancellation of bail
+non-bailable offence
+bailable offence
+further inquiry
+statutory delay
+FIR
+quashing of FIR
+first information report
+arrest without warrant
+cognizable offence
+non-cognizable offence
+writ petition
+habeas corpus
+fundamental rights
+right to fair trial
+due process
+original jurisdiction
+judicial review
+theft
+cheating
+criminal breach of trust
+hurt
+qatl-i-amd
+murder
+burden of proof
+admissibility of evidence
+confession
+dying declaration
+breach of contract
+damages
+specific performance
+limitation period
+condonation of delay
+khula
+talaq
+dower
+haq mehr
+maintenance
+custody of minor
+guardianship
+family court
+dissolution of marriage

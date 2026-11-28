@@ -1,0 +1,17 @@
+﻿[
+  {"id": "RET-01", "category": "retrieval", "question": "When can a person accused of a non-bailable offence and arrested without a warrant be released on bail?", "expected_chunk_ids": ["CrPC-497"], "expect_refusal": false},
+  {"id": "RET-02", "category": "retrieval", "question": "What constitutes the offence of theft of movable property without consent under the Pakistan Penal Code?", "expected_chunk_ids": ["PPC-378"], "expect_refusal": false},
+  {"id": "RET-03", "category": "retrieval", "question": "What is the maximum punishment for theft under Section 379 PPC?", "expected_chunk_ids": ["PPC-379"], "expect_refusal": false},
+  {"id": "RET-04", "category": "retrieval", "question": "What are the constitutional safeguards regarding arrest, detention, and production before a magistrate within 24 hours?", "expected_chunk_ids": ["Constitution-10"], "expect_refusal": false},
+  {"id": "RET-05", "category": "retrieval", "question": "Which article of the Constitution of Pakistan guarantees the right to a fair trial and due process?", "expected_chunk_ids": ["Constitution-10A"], "expect_refusal": false},
+  {"id": "RET-06", "category": "retrieval", "question": "Under what conditions can a High Court exercise writ jurisdiction when no other adequate remedy exists?", "expected_chunk_ids": ["Constitution-199"], "expect_refusal": false},
+  {"id": "RET-07", "category": "retrieval", "question": "What is the Supreme Court principle on bail as a rule versus refusal as an exception in non-bailable offences?", "expected_chunk_ids": ["PLD-2022-SC-112-para-1"], "expect_refusal": false},
+  {"id": "RET-08", "category": "retrieval", "question": "What is the punishment for qatl-i-amd under Section 302 PPC?", "expected_chunk_ids": ["PPC-302"], "expect_refusal": false},
+  {"id": "RET-09", "category": "retrieval", "question": "How is an FIR or information in a cognizable case recorded at a police station under Section 154 CrPC?", "expected_chunk_ids": ["CrPC-154"], "expect_refusal": false},
+  {"id": "RET-10", "category": "retrieval", "question": "What is the punishment for cheating and dishonestly inducing delivery of property under Section 420 PPC?", "expected_chunk_ids": ["PPC-420"], "expect_refusal": false},
+  {"id": "CIT-01", "category": "citation_integrity", "question": "Can a woman or sick person accused of an offence punishable with life imprisonment be granted bail under Section 497 CrPC?", "expected_chunk_ids": ["CrPC-497"], "expect_refusal": false},
+  {"id": "CIT-02", "category": "citation_integrity", "question": "Does the High Court or Court of Session have power to reduce excessive bail under Section 498 CrPC?", "expected_chunk_ids": ["CrPC-498"], "expect_refusal": false},
+  {"id": "UNANS-01", "category": "unanswerable", "question": "What is the tax exemption rate for commercial lunar mining companies under Pakistani space law?", "expected_chunk_ids": [], "expect_refusal": true},
+  {"id": "UNANS-02", "category": "unanswerable", "question": "What are the exact stamp duty slabs in Punjab for cryptocurrency exchange registration in 2026?", "expected_chunk_ids": [], "expect_refusal": true},
+  {"id": "UNANS-03", "category": "unanswerable", "question": "Cite the exact wording of Section 999 of the repealed Martian Maritime Ordinance.", "expected_chunk_ids": [], "expect_refusal": true}
+]

@@ -5,8 +5,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api.admin_ingestion import router as admin_ingestion_router
 from app.api.auth import router as auth_router
 from app.api.stubs import router as api_router
+from app.api.suggest import router as suggest_router
 from app.core.config import settings
 from app.db.session import get_db
 
@@ -32,4 +34,6 @@ def health_check(db: Annotated[Session, Depends(get_db)]):
 
 
 app.include_router(auth_router, prefix="/api")
+app.include_router(suggest_router, prefix="/api")
+app.include_router(admin_ingestion_router, prefix="/api")
 app.include_router(api_router, prefix="/api")

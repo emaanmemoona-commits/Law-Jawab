@@ -13,3 +13,10 @@ data/raw/*
 data/uploads/*
 !data/uploads/.gitkeep
 backend/venv/
+/.vs
+
+data/embeddings_index.json
+
+data/extracted/
+data/ingestion_registry.json
+data/seed/documents.json
