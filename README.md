@@ -4,10 +4,11 @@ Grounded Pakistani Legal Research & Case Analysis MVP.
 
 ## Quick Start
 1. Copy environment variables: `cp .env.example .env`
-2. Start all services: `docker compose up --build -d`
-3. Run database migrations: `docker compose run --rm backend alembic upgrade head`
+2. Set strong values for `SECRET_KEY` and `POSTGRES_PASSWORD` in `.env`.
+3. Start PostgreSQL, apply migrations, and start the API: `docker compose up --build -d`
 4. Open API docs: http://localhost:8000/docs
-5. Open Frontend: http://localhost:3000
+
+This checkout currently provides the API and database only; it does not include a runnable frontend.
 
 ## Deploy an API Preview to Render
 

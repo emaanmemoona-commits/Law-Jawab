@@ -20,3 +20,8 @@ data/embeddings_index.json
 data/extracted/
 data/ingestion_registry.json
 data/seed/documents.json
+backend/lawjawab.db
+backend/.lite_secret
+backend/*.db
+backend/.env
+data/uploads/
